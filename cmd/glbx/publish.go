@@ -251,7 +251,7 @@ func dedupHashes(in []objstore.Hash) []objstore.Hash {
 // and their closure tags live under it; it mirrors the generator's namespace.
 func sbomNamespace() string { return artifact.SBOMNamespace() }
 
-// sbomClosureSpec is one sbom-<root> closure tag to publish and the ordered SPDX
+// sbomClosureSpec is one sbom-<root> closure tag to publish and the ordered CycloneDX
 // document layers it aggregates.
 type sbomClosureSpec struct {
 	root   objstore.Hash
@@ -267,7 +267,7 @@ type sbomPublishSet struct {
 	closures []sbomClosureSpec
 }
 
-// collectSBOMs resolves the SPDX import closure of each selected manifest and
+// collectSBOMs resolves the CycloneDX import closure of each selected manifest and
 // assembles the SBOM publish set: every closure document's blob and K(A,M)→D map
 // alias (deduplicated across all closures), plus one closure tag per selected
 // root. A manifest whose SBOM is absent locally is skipped with a warning — a

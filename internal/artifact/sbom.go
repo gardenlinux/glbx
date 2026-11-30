@@ -20,10 +20,15 @@ import (
 //
 //	openssl rand -hex 16
 //
+// Rotated for the SPDX→CycloneDX migration so CycloneDX documents occupy a fresh
+// map-key namespace; old SPDX entries are simply not found under the new key (the
+// existing missing-SBOM path). The previous SPDX-era value was
+// "4a5de9ad2eed857df14d73b140931669".
+//
 // Unlike the identity seeds, this one has no runtime override: the SBOM address
 // is deliberately independent of $GLBX_ID_SEED_OVERRIDE so a separate identity
 // namespace still resolves the same SBOM bytes.
-const sbomSeed = "4a5de9ad2eed857df14d73b140931669"
+const sbomSeed = "b7f1c6a0e4d9428fa3581c0d7e2b9f54"
 
 // defaultSBOMNamespace is the SBOM namespace used when $GLBX_SBOM_NAMESPACE is
 // unset. Local builds live under "localhost"; Garden Linux CI sets the env var to
@@ -137,7 +142,7 @@ func (e *Engine) storeSBOM(ctx context.Context, a Artifact, identity, manifestHa
 
 // SBOMRef is one SBOM document in a closure: the artifact's output-manifest hash
 // M it describes, the SBOM map key K(A,M) it is stored under, and the document
-// blob hash D (the map value). D is the content hash of the serialized SPDX
+// blob hash D (the map value). D is the content hash of the serialized CycloneDX
 // document, i.e. its object-store blob and its OCI blob digest.
 type SBOMRef struct {
 	Manifest objstore.Hash // M
@@ -145,10 +150,10 @@ type SBOMRef struct {
 	Doc      objstore.Hash // D
 }
 
-// SBOMClosure resolves the transitive SPDX import closure of one artifact's SBOM
-// within a namespace, starting from output-manifest hash M. It returns the root's
-// SBOMRef first, followed by every producer SBOM reachable through
-// SpdxDocument.import edges, deduplicated, in deterministic (root-first, then
+// SBOMClosure resolves the transitive CycloneDX import closure of one artifact's
+// SBOM within a namespace, starting from output-manifest hash M. It returns the
+// root's SBOMRef first, followed by every producer SBOM reachable through the
+// import-proxy BOM-Link edges, deduplicated, in deterministic (root-first, then
 // manifest-hash-sorted) order.
 //
 // Each document is read from the local store via its SBOM map entry; a manifest
@@ -209,8 +214,12 @@ func resolveSBOMRef(store *objstore.Store, namespace string, m objstore.Hash) (S
 	return SBOMRef{Manifest: m, MapKey: key, Doc: doc}, true, nil
 }
 
-// parseSBOMImports reads one SPDX document blob and returns the producer
-// output-manifest hashes named by its SpdxDocument.import ExternalMap entries.
+// parseSBOMImports reads one CycloneDX document blob and returns the producer
+// output-manifest hashes it references. Cross-document references are local proxy
+// components carrying a glbx:import:manifest property whose value is the producer
+// manifest hash N; reading that property is robust and avoids inverting the
+// serialNumber fold. Nested components are walked too, though glbx emits proxies at
+// the top level.
 func parseSBOMImports(store *objstore.Store, docHash objstore.Hash) ([]objstore.Hash, error) {
 	r, err := store.Blobs.Open(docHash)
 	if err != nil {
@@ -219,12 +228,7 @@ func parseSBOMImports(store *objstore.Store, docHash objstore.Hash) ([]objstore.
 	defer r.Close()
 
 	var parsed struct {
-		Graph []struct {
-			Type   string `json:"type"`
-			Import []struct {
-				ExternalSpdxID string `json:"externalSpdxId"`
-			} `json:"import"`
-		} `json:"@graph"`
+		Components []cdxComponent `json:"components"`
 	}
 	if err := json.NewDecoder(r).Decode(&parsed); err != nil {
 		return nil, err
@@ -232,38 +236,38 @@ func parseSBOMImports(store *objstore.Store, docHash objstore.Hash) ([]objstore.
 
 	seen := map[string]bool{}
 	var out []objstore.Hash
-	for _, el := range parsed.Graph {
-		if el.Type != "SpdxDocument" {
-			continue
-		}
-		for _, im := range el.Import {
-			n, ok := manifestFromSPDXID(im.ExternalSpdxID)
-			if !ok || seen[n.String()] {
-				continue
+	var walk func(cs []cdxComponent)
+	walk = func(cs []cdxComponent) {
+		for _, c := range cs {
+			for _, p := range c.Properties {
+				if p.Name != importManifestProp {
+					continue
+				}
+				n, err := objstore.NewHash(p.Value)
+				if err != nil || seen[n.String()] {
+					continue
+				}
+				seen[n.String()] = true
+				out = append(out, n)
 			}
-			seen[n.String()] = true
-			out = append(out, n)
+			walk(c.Components)
 		}
 	}
+	walk(parsed.Components)
 	return out, nil
 }
 
-// manifestFromSPDXID extracts the output-manifest hash N from an SPDX element ID
-// of the form "urn:spdx:<A>/glbx/sboms/<N>/<path>".
-func manifestFromSPDXID(id string) (objstore.Hash, bool) {
-	const marker = "/glbx/sboms/"
-	i := strings.Index(id, marker)
-	if i < 0 {
-		return objstore.Hash{}, false
-	}
-	rest := id[i+len(marker):]
-	j := strings.Index(rest, "/")
-	if j < 0 {
-		return objstore.Hash{}, false
-	}
-	h, err := objstore.NewHash(rest[:j])
-	if err != nil {
-		return objstore.Hash{}, false
-	}
-	return h, true
+// importManifestProp is the property name a cross-document import proxy carries,
+// holding the producer's output-manifest hash N verbatim. It must match the value
+// the generator writes in internal/build/sbom_cyclonedx.go (importElement).
+const importManifestProp = "glbx:import:manifest"
+
+// cdxComponent is a minimal parse of a CycloneDX component for closure walking:
+// its nested components and its properties.
+type cdxComponent struct {
+	Components []cdxComponent `json:"components"`
+	Properties []struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"properties"`
 }

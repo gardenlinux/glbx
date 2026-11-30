@@ -426,7 +426,7 @@ change can rotate it to force fresh manifest hashes across the board.
 
 The reason this uniqueness property is worth its extra output is spelled out in
 [SBOMs](../concepts/sbom.md#why-byte-identical-outputs-still-get-distinct-sboms):
-glbx keys exactly one SPDX document per manifest hash, which only works when
+glbx keys exactly one CycloneDX document per manifest hash, which only works when
 distinct build histories have distinct manifest hashes.
 
 ## Logs keyed by identity

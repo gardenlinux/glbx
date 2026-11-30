@@ -7,8 +7,8 @@ import (
 	"github.com/gardenlinux/glbx/internal/objstore"
 )
 
-// storeSBOMDoc writes a serialized SPDX document blob and its K(A,M)→D map entry,
-// returning the document blob hash D.
+// storeSBOMDoc writes a serialized CycloneDX document blob and its K(A,M)→D map
+// entry, returning the document blob hash D.
 func storeSBOMDoc(t *testing.T, store *objstore.Store, ns string, m objstore.Hash, body string) objstore.Hash {
 	t.Helper()
 	d, err := store.Blobs.Store(strings.NewReader(body))
@@ -19,6 +19,17 @@ func storeSBOMDoc(t *testing.T, store *objstore.Store, ns string, m objstore.Has
 		t.Fatalf("set sbom map: %v", err)
 	}
 	return d
+}
+
+// cdxImportDoc builds a minimal CycloneDX document body that references each
+// producer manifest hash through an import-proxy component carrying the
+// glbx:import:manifest property the closure walker reads.
+func cdxImportDoc(self objstore.Hash, producers ...objstore.Hash) string {
+	var comps []string
+	for _, p := range producers {
+		comps = append(comps, `{"type":"library","bom-ref":"imports/`+p.String()+`/outputs/x.deb","properties":[{"name":"glbx:import:manifest","value":"`+p.String()+`"}]}`)
+	}
+	return `{"bomFormat":"CycloneDX","specVersion":"1.6","serialNumber":"urn:uuid:00000000-0000-8000-8000-000000000000","version":1,"components":[` + strings.Join(comps, ",") + `]}`
 }
 
 // TestSBOMClosure resolves a two-document closure: a validation document that
@@ -33,11 +44,11 @@ func TestSBOMClosure(t *testing.T) {
 	valM := objstore.ConcatHash("validation-manifest")
 
 	// Source document: no imports.
-	srcBody := `{"@graph":[{"type":"SpdxDocument","spdxId":"urn:spdx:localhost/glbx/sboms/` + srcM.String() + `/document"}]}`
+	srcBody := cdxImportDoc(srcM)
 	srcD := storeSBOMDoc(t, store, ns, srcM, srcBody)
 
-	// Validation document: imports the source's output element.
-	valBody := `{"@graph":[{"type":"SpdxDocument","spdxId":"urn:spdx:localhost/glbx/sboms/` + valM.String() + `/document","import":[{"type":"ExternalMap","externalSpdxId":"urn:spdx:localhost/glbx/sboms/` + srcM.String() + `/outputs/fixture.deb"}]}]}`
+	// Validation document: imports the source's output element via a proxy.
+	valBody := cdxImportDoc(valM, srcM)
 	valD := storeSBOMDoc(t, store, ns, valM, valBody)
 
 	refs, found, err := SBOMClosure(store, ns, valM)
@@ -84,7 +95,7 @@ func TestSBOMClosureMissingProducer(t *testing.T) {
 	ns := "localhost"
 	valM := objstore.ConcatHash("validation-manifest")
 	missingM := objstore.ConcatHash("missing-producer")
-	valBody := `{"@graph":[{"type":"SpdxDocument","import":[{"type":"ExternalMap","externalSpdxId":"urn:spdx:localhost/glbx/sboms/` + missingM.String() + `/outputs/x.deb"}]}]}`
+	valBody := cdxImportDoc(valM, missingM)
 	storeSBOMDoc(t, store, ns, valM, valBody)
 
 	if _, _, err := SBOMClosure(store, ns, valM); err == nil {

@@ -14,7 +14,7 @@ import (
 	"github.com/gardenlinux/glbx/internal/objstore"
 )
 
-// SBOM writes the SPDX document for a shipped Debian source build.
+// SBOM writes the CycloneDX document for a shipped Debian source build.
 func (s *DebianPkgBuild) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	return writeSourceBuildSBOM(sourceBuildSBOM{
 		kind:        "debian-pkg-build",
@@ -23,10 +23,10 @@ func (s *DebianPkgBuild) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	}, sctx)
 }
 
-// SBOM writes the SPDX document for an image-assembly tooling build. It reuses the
-// shared source-build writer on the inner build; the only differences are the
-// SPDX build type and that its chroot deps are other tooling builds, whose whole
-// .deb output set populates the chroot.
+// SBOM writes the CycloneDX document for an image-assembly tooling build. It reuses
+// the shared source-build writer on the inner build; the only differences are the
+// build type and that its chroot deps are other tooling builds, whose whole .deb
+// output set populates the chroot.
 func (t *ToolingPkgBuild) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	var deps []chrootDep
 	for _, d := range t.buildDeps {
@@ -44,7 +44,7 @@ func (t *ToolingPkgBuild) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 // sourceBuildSBOM carries the inputs to the shared source-build writer, used by
 // both the shipped DebianPkgBuild and (through its inner build) ToolingPkgBuild.
 type sourceBuildSBOM struct {
-	kind string          // SPDX build type: debian-pkg-build or tooling-pkg-build
+	kind string          // build type: debian-pkg-build or tooling-pkg-build
 	src  *DebianPkgBuild // the (inner) source build carrying PkgDir/Name/Arch/store
 	// depBinaries are the locally-built package artifacts whose .debs populate the
 	// build chroot (shipped: binary-package deps; tooling: tooling-build deps,
@@ -73,11 +73,11 @@ func depBinaryArtifacts(deps []artifact.Artifact) []chrootDep {
 	return out
 }
 
-// writeSourceBuildSBOM is the shared source-build / tooling-build SPDX writer.
+// writeSourceBuildSBOM is the shared source-build / tooling-build CycloneDX writer.
 func writeSourceBuildSBOM(sb sourceBuildSBOM, sctx artifact.SBOMContext) ([]byte, error) {
 	s := sb.src
 	store := sctx.Store
-	d := newSPDXDoc(sctx.Namespace, sctx.Manifest)
+	d := newCDXDoc(sctx.Namespace, sctx.Manifest)
 
 	agent := d.addAgent()
 	build := d.addArtifactBuild(sb.kind, s.Arch, buildTargetKey(sb.kind, s.Name, s.Arch), agent)
@@ -87,7 +87,7 @@ func writeSourceBuildSBOM(sb sourceBuildSBOM, sctx artifact.SBOMContext) ([]byte
 	source := d.sourcePackage("source", s.Name, srcVersion, glbxVendor)
 	d.relate(build, "hasInput", source, "build")
 
-	// Orig tarball(s): each a checksummed software_File the logical source
+	// Orig tarball(s): each a checksummed file component the logical source
 	// contains. The build reaches them through the source (hasInput source →
 	// source contains orig), so no direct build→orig edge.
 	if refs, err := buildcfg.LoadSourcesYML(s.PkgDir); err == nil {
@@ -110,7 +110,7 @@ func writeSourceBuildSBOM(sb sourceBuildSBOM, sctx artifact.SBOMContext) ([]byte
 	packaging := d.gitPackagingElement("inputs/git/packaging", pkgPath, gitRef.repo, gitRef.commit, gitRef.subdir)
 	d.relate(source, "contains", packaging, "")
 
-	// build.yml recipe: a software_File, hashed by its own bytes, that only
+	// build.yml recipe: a file component, hashed by its own bytes, that only
 	// configures the build (no separate hasInput edge).
 	buildYMLPath := filepath.Join(s.PkgDir, "build.yml")
 	if bh, err := hashFileBytes(store, buildYMLPath); err == nil {
@@ -140,7 +140,7 @@ func writeSourceBuildSBOM(sb sourceBuildSBOM, sctx artifact.SBOMContext) ([]byte
 			if err != nil {
 				return nil, err
 			}
-			toolID = d.importElement(pm, "outputs/"+segEscape(dep.debName), dc, found)
+			toolID = d.importProxy(pm, "outputs/"+segEscape(dep.debName), dc, found)
 		} else {
 			sha, _ := objstore.NewHash(pkg.SHA256)
 			path := fmt.Sprintf("inputs/deb/%s/%s/%s/%s", segEscape(pkg.Name), segEscape(pkg.Version), segEscape(pkg.Architecture), pkg.SHA256)
@@ -159,12 +159,12 @@ func writeSourceBuildSBOM(sb sourceBuildSBOM, sctx artifact.SBOMContext) ([]byte
 	return d.marshal()
 }
 
-// emitPackageOutputs emits the <bin>.deb software_Package and control:<bin>
-// software_File for each produced binary, with hasOutput/hasMetadata and the
+// emitPackageOutputs emits the <bin>.deb library component and control:<bin>
+// file component for each produced binary, with hasOutput/hasMetadata and the
 // static-link edges read from each binary's own control stanza. The build
 // element is the output anchor (no separate result→contains edge). It is shared
 // by the source build and (via re-emission) referenced by binary validation.
-func emitPackageOutputs(d *spdxDoc, build string, outputs []artifact.Output, store *objstore.Store, vendor string) error {
+func emitPackageOutputs(d *cdxDoc, build string, outputs []artifact.Output, store *objstore.Store, vendor string) error {
 	// Index outputs by name so a .deb can find its control:<name> sibling.
 	byName := map[string]objstore.Hash{}
 	for _, o := range outputs {

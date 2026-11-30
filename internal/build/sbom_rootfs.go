@@ -8,13 +8,13 @@ import (
 	"github.com/gardenlinux/glbx/internal/objstore"
 )
 
-// SBOM writes the SPDX document for a root filesystem. The shipped packages
+// SBOM writes the CycloneDX document for a root filesystem. The shipped packages
 // (Layer 0 + Layer 2) are reached through the payload the rootfs archive expands
 // to, each imported from its producing binary-package SBOM; the discarded Layer 1
 // configuration tooling is described locally under the layer1 environment.
 func (r *Rootfs) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	store := sctx.Store
-	d := newSPDXDoc(sctx.Namespace, sctx.Manifest)
+	d := newCDXDoc(sctx.Namespace, sctx.Manifest)
 
 	agent := d.addAgent()
 	build := d.addArtifactBuild("rootfs", r.Arch, r.Key(), agent)
@@ -73,7 +73,7 @@ func (r *Rootfs) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		elem := d.importElement(pm, "outputs/"+segEscape(bp.name+".deb"), dc, found)
+		elem := d.importProxy(pm, "outputs/"+segEscape(bp.name+".deb"), dc, found)
 		d.relate(payload, "contains", elem, "")
 		d.relate(build, "hasInput", elem, "build")
 	}

@@ -6,7 +6,7 @@ import (
 )
 
 // TestEnsureSBOMClosure checks that a sbom-<M> closure manifest is pushed with
-// the right artifact type, one spdx+json layer per document in order, and title
+// the right artifact type, one cyclonedx+json layer per document in order, and title
 // annotations, and that a second call never overwrites it (first writer wins).
 func TestEnsureSBOMClosure(t *testing.T) {
 	reg, _ := newTestRegistry(t)
@@ -16,9 +16,9 @@ func TestEnsureSBOMClosure(t *testing.T) {
 	root := MustHash(strings.Repeat("a", 64))
 	p1 := MustHash(strings.Repeat("b", 64))
 	p2 := MustHash(strings.Repeat("c", 64))
-	dRoot, _ := local.Store(strings.NewReader("root spdx"))
-	dP1, _ := local.Store(strings.NewReader("p1 spdx"))
-	dP2, _ := local.Store(strings.NewReader("p2 spdx"))
+	dRoot, _ := local.Store(strings.NewReader("root cdx"))
+	dP1, _ := local.Store(strings.NewReader("p1 cdx"))
+	dP2, _ := local.Store(strings.NewReader("p2 cdx"))
 
 	pub, err := NewPublisher("http://"+regRef(reg), false, local)
 	if err != nil {
@@ -57,11 +57,11 @@ func TestEnsureSBOMClosure(t *testing.T) {
 	if len(m.Layers) != 3 {
 		t.Fatalf("layers = %d, want 3", len(m.Layers))
 	}
-	wantTitles := []string{root.String() + ".spdx.json", p1.String() + ".spdx.json", p2.String() + ".spdx.json"}
+	wantTitles := []string{root.String() + ".cdx.json", p1.String() + ".cdx.json", p2.String() + ".cdx.json"}
 	wantDigests := []string{"sha256:" + dRoot.String(), "sha256:" + dP1.String(), "sha256:" + dP2.String()}
 	for i, l := range m.Layers {
-		if l.MediaType != spdxMediaType {
-			t.Errorf("layer %d mediaType = %q, want %q", i, l.MediaType, spdxMediaType)
+		if l.MediaType != cdxMediaType {
+			t.Errorf("layer %d mediaType = %q, want %q", i, l.MediaType, cdxMediaType)
 		}
 		if l.Digest != wantDigests[i] {
 			t.Errorf("layer %d digest = %q, want %q", i, l.Digest, wantDigests[i])
