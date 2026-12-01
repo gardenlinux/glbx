@@ -123,7 +123,7 @@ func (p *Publisher) EnsureAlias(a MapAlias) (set bool, err error) {
 }
 
 // EnsureSBOMClosure publishes the sbom-<M> aggregate manifest for output-manifest
-// hash m, whose layers reference the SPDX document blobs of the whole import
+// hash m, whose layers reference the CycloneDX document blobs of the whole import
 // closure. It never overwrites: if the tag already exists, a prior publisher won
 // the race and this is a no-op (set=false). The closure document blobs must have
 // been uploaded first (through the ordinary blob worklist, as blob-<D> tags) so

@@ -27,8 +27,8 @@ func mustWrite(t *testing.T, path, content string) {
 // folds provenance into the outputs, writes the manifest blob + identity→manifest
 // map entry, invokes the artifact's SBOM writer with a fully populated
 // SBOMContext, and stores the SBOM blob under its map key. It returns the
-// output-manifest hash and the serialized SBOM document. Inputs are the resolved
-// build inputs the writer may consult.
+// output-manifest hash and the serialized CycloneDX document. Inputs are the
+// resolved build inputs the writer may consult.
 func storeManifestAndSBOM(t *testing.T, store *objstore.Store, a artifact.Artifact, outputs []artifact.Output, inputs map[string]objstore.Hash) (objstore.Hash, []byte) {
 	t.Helper()
 	identity, err := a.Identity()
@@ -70,85 +70,233 @@ func storeSerializedManifest(t *testing.T, store *objstore.Store, outputs []arti
 	return h
 }
 
-// spdxGraph is a minimal parse of a serialized SPDX document for assertions.
-type spdxGraph struct {
-	Context string           `json:"@context"`
-	Graph   []map[string]any `json:"@graph"`
+// --- CycloneDX parse helpers ---------------------------------------------
+
+// cdxProp is one name/value property on a component or the BOM metadata.
+type cdxProp struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
-func parseSPDX(t *testing.T, doc []byte) spdxGraph {
+// cdxExtRef is one externalReference entry (we only care about bom-type links and
+// their pinned hashes).
+type cdxExtRef struct {
+	Type   string `json:"type"`
+	URL    string `json:"url"`
+	Hashes []struct {
+		Alg     string `json:"alg"`
+		Content string `json:"content"`
+	} `json:"hashes"`
+}
+
+// cdxComp is a parsed CycloneDX component. Components nest (contains/includes) via
+// Components, and a byte-copy re-emission records its source in Pedigree.Ancestors.
+type cdxComp struct {
+	Type               string      `json:"type"`
+	BomRef             string      `json:"bom-ref"`
+	Name               string      `json:"name"`
+	Version            string      `json:"version"`
+	Purl               string      `json:"purl"`
+	Properties         []cdxProp   `json:"properties"`
+	ExternalReferences []cdxExtRef `json:"externalReferences"`
+	Hashes             []struct {
+		Alg     string `json:"alg"`
+		Content string `json:"content"`
+	} `json:"hashes"`
+	Components []cdxComp `json:"components"`
+	Pedigree   *struct {
+		Ancestors []cdxComp `json:"ancestors"`
+	} `json:"pedigree"`
+}
+
+// cdxResource is a workflow input/output resourceReference ({ resource: { ref } }).
+type cdxResource struct {
+	Resource struct {
+		Ref string `json:"ref"`
+	} `json:"resource"`
+}
+
+// cdxWorkflow is the build action: taskTypes + inputs/outputs by resource ref.
+type cdxWorkflow struct {
+	BomRef     string        `json:"bom-ref"`
+	UID        string        `json:"uid"`
+	Name       string        `json:"name"`
+	TaskTypes  []string      `json:"taskTypes"`
+	Inputs     []cdxResource `json:"inputs"`
+	Outputs    []cdxResource `json:"outputs"`
+	Properties []cdxProp     `json:"properties"`
+}
+
+// cdxFormula holds workflows.
+type cdxFormula struct {
+	BomRef    string        `json:"bom-ref"`
+	Workflows []cdxWorkflow `json:"workflows"`
+}
+
+// cdxBOM is a minimal parse of a serialized CycloneDX BOM for assertions.
+type cdxBOM struct {
+	BomFormat    string `json:"bomFormat"`
+	SpecVersion  string `json:"specVersion"`
+	SerialNumber string `json:"serialNumber"`
+	Version      int    `json:"version"`
+	Metadata     struct {
+		Component  cdxComp   `json:"component"`
+		Properties []cdxProp `json:"properties"`
+		Tools      struct {
+			Components []cdxComp `json:"components"`
+		} `json:"tools"`
+	} `json:"metadata"`
+	Components  []cdxComp    `json:"components"`
+	Formulation []cdxFormula `json:"formulation"`
+}
+
+func parseCDX(t *testing.T, doc []byte) cdxBOM {
 	t.Helper()
-	var g spdxGraph
-	if err := json.Unmarshal(doc, &g); err != nil {
-		t.Fatalf("parse spdx: %v\n%s", err, doc)
+	var b cdxBOM
+	if err := json.Unmarshal(doc, &b); err != nil {
+		t.Fatalf("parse cyclonedx: %v\n%s", err, doc)
 	}
-	if g.Context == "" || len(g.Graph) == 0 {
-		t.Fatalf("spdx missing @context/@graph: %s", doc)
+	if b.BomFormat != "CycloneDX" || b.SpecVersion != "1.6" {
+		t.Fatalf("not a CycloneDX 1.6 BOM: format=%q ver=%q", b.BomFormat, b.SpecVersion)
 	}
-	return g
+	if len(b.Components) == 0 {
+		t.Fatalf("cyclonedx has no components: %s", doc)
+	}
+	return b
 }
 
-// ids returns the set of spdxId values present as elements in the graph.
-func (g spdxGraph) ids() map[string]bool {
+// walkComps visits every component in the tree (top-level, nested components, and
+// pedigree ancestors), calling fn with the parent bom-ref ("" for top-level).
+func walkComps(cs []cdxComp, parent string, fn func(parent string, c cdxComp)) {
+	for _, c := range cs {
+		fn(parent, c)
+		walkComps(c.Components, c.BomRef, fn)
+		if c.Pedigree != nil {
+			walkComps(c.Pedigree.Ancestors, c.BomRef, fn)
+		}
+	}
+}
+
+// bomRefs returns the set of every bom-ref present anywhere in the component tree.
+func (b cdxBOM) bomRefs() map[string]bool {
 	out := map[string]bool{}
-	for _, el := range g.Graph {
-		if id, ok := el["spdxId"].(string); ok {
-			out[id] = true
+	walkComps(b.Components, "", func(_ string, c cdxComp) {
+		if c.BomRef != "" {
+			out[c.BomRef] = true
 		}
-	}
+	})
 	return out
 }
 
-// relationships returns every relationship element as (from, type, to) triples.
-func (g spdxGraph) relationships() [][3]string {
-	var out [][3]string
-	for _, el := range g.Graph {
-		rt, ok := el["relationshipType"].(string)
-		if !ok {
-			continue
+// comp returns the component with the given bom-ref from anywhere in the tree.
+func (b cdxBOM) comp(ref string) (cdxComp, bool) {
+	var found cdxComp
+	ok := false
+	walkComps(b.Components, "", func(_ string, c cdxComp) {
+		if !ok && c.BomRef == ref {
+			found, ok = c, true
 		}
-		from, _ := el["from"].(string)
-		tos, _ := el["to"].([]any)
-		for _, to := range tos {
-			if s, ok := to.(string); ok {
-				out = append(out, [3]string{from, rt, s})
-			}
-		}
-	}
-	return out
+	})
+	return found, ok
 }
 
-func (g spdxGraph) hasRel(from, rt, to string) bool {
-	for _, r := range g.relationships() {
-		if r[0] == from && r[1] == rt && r[2] == to {
+// nests reports whether `child` is nested directly inside `parent` (a contains /
+// includes / assembly relation, NOT a dependency).
+func (b cdxBOM) nests(parent, child string) bool {
+	hit := false
+	walkComps(b.Components, "", func(p string, c cdxComp) {
+		if p == parent && c.BomRef == child {
+			hit = true
+		}
+	})
+	return hit
+}
+
+// ancestorOf reports whether `ancestor` is a pedigree ancestor of component `ref`.
+func (b cdxBOM) ancestorOf(ref, ancestor string) bool {
+	c, ok := b.comp(ref)
+	if !ok || c.Pedigree == nil {
+		return false
+	}
+	for _, a := range c.Pedigree.Ancestors {
+		if a.BomRef == ancestor {
 			return true
 		}
 	}
 	return false
 }
 
-// importMaps returns the SpdxDocument.import ExternalMap records.
-func (g spdxGraph) importMaps() []map[string]any {
-	for _, el := range g.Graph {
-		if el["type"] == "SpdxDocument" {
-			if imp, ok := el["import"].([]any); ok {
-				out := make([]map[string]any, 0, len(imp))
-				for _, m := range imp {
-					if mm, ok := m.(map[string]any); ok {
-						out = append(out, mm)
-					}
+// buildWorkflow returns the single build workflow (the build action).
+func (b cdxBOM) buildWorkflow(t *testing.T) cdxWorkflow {
+	t.Helper()
+	for _, f := range b.Formulation {
+		for _, w := range f.Workflows {
+			for _, tt := range w.TaskTypes {
+				if tt == "build" {
+					return w
 				}
-				return out
 			}
 		}
 	}
-	return nil
+	t.Fatalf("no build workflow in formulation")
+	return cdxWorkflow{}
+}
+
+// buildConsumes reports whether the build action has a workflow input with the
+// given resource ref (a local bom-ref or a BOM-Link URN).
+func (b cdxBOM) buildConsumes(t *testing.T, ref string) bool {
+	for _, in := range b.buildWorkflow(t).Inputs {
+		if in.Resource.Ref == ref {
+			return true
+		}
+	}
+	return false
+}
+
+// buildProduces reports whether the build action has a workflow output with the ref.
+func (b cdxBOM) buildProduces(t *testing.T, ref string) bool {
+	for _, o := range b.buildWorkflow(t).Outputs {
+		if o.Resource.Ref == ref {
+			return true
+		}
+	}
+	return false
+}
+
+// prop returns the first value of the named property on a component, or "".
+func (c cdxComp) prop(name string) string {
+	for _, p := range c.Properties {
+		if p.Name == name {
+			return p.Value
+		}
+	}
+	return ""
+}
+
+// bomLinkOf returns the BOM-Link URL and whether the component pins producer hashes.
+func (c cdxComp) bomLink() (url string, pinned bool, hash string) {
+	for _, e := range c.ExternalReferences {
+		if e.Type == "bom" {
+			if len(e.Hashes) > 0 {
+				return e.URL, true, e.Hashes[0].Content
+			}
+			return e.URL, false, ""
+		}
+	}
+	return "", false, ""
+}
+
+// serialNumberFor mirrors the generator's deterministic serialNumber fold so tests
+// can predict a producer's BOM-Link without hardcoding UUIDs.
+func testSerialUUID(namespace string, m objstore.Hash) string {
+	sn := serialNumberFor(namespace, m)
+	return strings.TrimPrefix(sn, "urn:uuid:")
 }
 
 // TestSBOMCrossDocumentURIConsistency builds a source package and its binary
 // validation through the real writers and asserts the binary document references
-// the source document's output element by a byte-identical URI, pins the source
-// document by checksum, and records the copiedTo/hasInput edges against it.
+// the source document's output element by a byte-identical BOM-Link, pins the
+// source document by checksum, and records the copiedTo/hasInput edges against it.
 func TestSBOMCrossDocumentURIConsistency(t *testing.T) {
 	store := newStore(t)
 	root := t.TempDir()
@@ -176,109 +324,67 @@ func TestSBOMCrossDocumentURIConsistency(t *testing.T) {
 	}
 	_, binDoc := storeManifestAndSBOM(t, store, bin, binOutputs, binInputs)
 
-	sg := parseSPDX(t, srcDoc)
-	bg := parseSPDX(t, binDoc)
+	sg := parseCDX(t, srcDoc)
+	bg := parseCDX(t, binDoc)
 
-	// The exact URI the source document minted for its .deb output.
-	srcPrefix := "urn:spdx:localhost/glbx/sboms/" + srcManifest.String()
-	srcDebURI := srcPrefix + "/outputs/fixture.deb"
-	if !sg.ids()[srcDebURI] {
-		t.Fatalf("source doc missing its own output element %s", srcDebURI)
+	// The source document minted its .deb output under the bom-ref "outputs/fixture.deb".
+	if _, ok := sg.comp("outputs/fixture.deb"); !ok {
+		t.Fatalf("source doc missing its own output component outputs/fixture.deb")
 	}
 
-	// The binary document must reference that SAME URI via an ExternalMap, and pin
-	// the source document's bytes by checksum.
-	imports := bg.importMaps()
-	var found bool
-	for _, im := range imports {
-		if im["externalSpdxId"] == srcDebURI {
-			found = true
-			// definingArtifact points at a documents/<srcManifest> file whose
-			// checksum is the source document's bytes.
-			def, _ := im["definingArtifact"].(string)
-			wantDef := "urn:spdx:localhost/glbx/sboms/" + bg.resultManifest(t) + "/documents/" + srcManifest.String()
-			if def != wantDef {
-				t.Errorf("definingArtifact = %s, want %s", def, wantDef)
-			}
-			if lh, _ := im["locationHint"].(string); lh != srcManifest.String()+".spdx.json" {
-				t.Errorf("locationHint = %s, want %s.spdx.json", lh, srcManifest.String())
-			}
-		}
+	// The binary document must carry a local proxy for the source .deb whose BOM-Link
+	// targets the producer's bom-ref, computed from the producer's deterministic
+	// serialNumber, and pin the source document's bytes by checksum.
+	proxyRef := "imports/" + srcManifest.String() + "/outputs/fixture.deb"
+	proxy, ok := bg.comp(proxyRef)
+	if !ok {
+		t.Fatalf("binary doc missing import proxy %s; comps=%v", proxyRef, bg.bomRefs())
 	}
-	if !found {
-		t.Fatalf("binary doc does not import source output URI %s; imports=%v", srcDebURI, imports)
+	wantLink := "urn:cdx:" + testSerialUUID("localhost", srcManifest) + "/1#outputs/fixture.deb"
+	link, pinned, hash := proxy.bomLink()
+	if link != wantLink {
+		t.Errorf("proxy BOM-Link = %q, want %q", link, wantLink)
 	}
-
-	// The binary build must have a hasInput edge to that foreign URI, and a
-	// copiedTo from it to the binary's own re-emitted output.
-	binResultPrefix := "urn:spdx:localhost/glbx/sboms/" + bg.resultManifest(t)
-	if !bg.hasRel(binResultPrefix+"/artifact-build", "hasInput", srcDebURI) {
-		t.Errorf("binary build missing hasInput -> %s", srcDebURI)
+	if !pinned {
+		t.Errorf("proxy must pin the producer document bytes (hashes present)")
 	}
-	if !bg.hasRel(srcDebURI, "copiedTo", binResultPrefix+"/outputs/fixture.deb") {
-		t.Errorf("binary doc missing copiedTo %s -> own output", srcDebURI)
+	if hash != sha256HexBytes(srcDoc) {
+		t.Errorf("pinned source-doc checksum = %s, want %s (sha256 of source doc bytes)", hash, sha256HexBytes(srcDoc))
+	}
+	// The proxy must carry the producer manifest hash verbatim for closure walking.
+	if got := proxy.prop("glbx:import:manifest"); got != srcManifest.String() {
+		t.Errorf("proxy glbx:import:manifest = %q, want %q", got, srcManifest.String())
 	}
 
-	// The defining-file checksum must equal the stored source document bytes.
-	defFileChecksum := bg.definingFileChecksum(t, srcManifest.String())
-	wantChecksum := sha256HexBytes(srcDoc)
-	if defFileChecksum != wantChecksum {
-		t.Errorf("pinned source-doc checksum = %s, want %s (sha256 of source doc bytes)", defFileChecksum, wantChecksum)
+	// The binary build ACTION must consume that proxy as a workflow input, and the
+	// re-emitted output must record the proxy as a pedigree ancestor (byte copy).
+	if !bg.buildConsumes(t, proxyRef) {
+		t.Errorf("binary build action does not consume %s as a workflow input", proxyRef)
+	}
+	if !bg.ancestorOf("outputs/fixture.deb", proxyRef) {
+		t.Errorf("binary output outputs/fixture.deb missing pedigree ancestor %s", proxyRef)
 	}
 
-	// Static-link edges from the control stanza must appear on the source build's
-	// .deb (both Static-Built-Using entries).
+	// Static-link components must be nested inside the source build's .deb (contains),
+	// each flagged as a static link — not modeled as a dependency.
 	for _, decl := range []struct{ name, ver string }{{"bundled-lib", "3.0"}, {"go-helper", "1.2"}} {
-		link := srcPrefix + "/static-link/" + decl.name + "/" + decl.ver
-		if !sg.hasRel(srcDebURI, "hasStaticLink", link) {
-			t.Errorf("source doc missing hasStaticLink %s -> %s", srcDebURI, link)
+		link := "static-link/" + decl.name + "/" + decl.ver
+		if !sg.nests("outputs/fixture.deb", link) {
+			t.Errorf("source doc: %s not nested inside outputs/fixture.deb", link)
+		}
+		c, ok := sg.comp(link)
+		if !ok {
+			t.Fatalf("source doc missing static-link component %s", link)
+		}
+		if c.prop("glbx:relationship") != "static-link" {
+			t.Errorf("static-link component %s missing glbx:relationship=static-link property", link)
 		}
 	}
-}
-
-// resultManifest extracts the output-manifest hash from a document's own result
-// element prefix (urn:spdx:localhost/glbx/sboms/<M>/result).
-func (g spdxGraph) resultManifest(t *testing.T) string {
-	t.Helper()
-	for _, el := range g.Graph {
-		if el["type"] == "software_Sbom" {
-			re, _ := el["rootElement"].([]any)
-			if len(re) == 1 {
-				s, _ := re[0].(string)
-				// s == urn:spdx:localhost/glbx/sboms/<M>/result
-				const marker = "/glbx/sboms/"
-				i := strings.Index(s, marker)
-				rest := s[i+len(marker):]
-				return rest[:strings.Index(rest, "/")]
-			}
-		}
-	}
-	t.Fatalf("no software_Sbom root in graph")
-	return ""
-}
-
-// definingFileChecksum returns the sha256 hashValue of the documents/<N> file.
-func (g spdxGraph) definingFileChecksum(t *testing.T, producerManifest string) string {
-	t.Helper()
-	for _, el := range g.Graph {
-		id, _ := el["spdxId"].(string)
-		if strings.HasSuffix(id, "/documents/"+producerManifest) {
-			vs, _ := el["verifiedUsing"].([]any)
-			for _, v := range vs {
-				vm, _ := v.(map[string]any)
-				if hv, ok := vm["hashValue"].(string); ok {
-					return hv
-				}
-			}
-		}
-	}
-	t.Fatalf("no documents/%s element", producerManifest)
-	return ""
 }
 
 // TestSBOMRootfsImportsBinaryOutputs builds a binary package then a rootfs over
-// it, and asserts the rootfs document's payload contains the binary's own
-// .deb output element by a byte-identical cross-document URI.
+// it, and asserts the rootfs document's payload depends on the binary's own
+// .deb output element by a cross-document proxy + BOM-Link.
 func TestSBOMRootfsImportsBinaryOutputs(t *testing.T) {
 	store := newStore(t)
 	root := t.TempDir()
@@ -292,8 +398,6 @@ func TestSBOMRootfsImportsBinaryOutputs(t *testing.T) {
 	debBlob, _ := store.Blobs.Store(strings.NewReader("libc6 deb"))
 	ctlBlob := storeControl(t, store, "Package: libc6\nVersion: 2.40-1\nArchitecture: amd64\n")
 	outs := []artifact.Output{{Name: "libc6.deb", Hash: debBlob}, {Name: "control:libc6", Hash: ctlBlob}}
-	// Source build and binary validation both need manifests+SBOMs so the rootfs
-	// can resolve the binary's producer and the binary's SBOM exists.
 	storeManifestAndSBOM(t, store, src, outs, nil)
 	binManifest, _ := storeManifestAndSBOM(t, store, bin, outs, map[string]objstore.Hash{"libc6.deb": debBlob, "control:libc6": ctlBlob})
 
@@ -303,28 +407,34 @@ func TestSBOMRootfsImportsBinaryOutputs(t *testing.T) {
 	rootfsInputs := map[string]objstore.Hash{"libc6.deb": debBlob, "control:libc6": ctlBlob}
 	_, rfsDoc := storeManifestAndSBOM(t, store, rootfs, rootfsOuts, rootfsInputs)
 
-	rg := parseSPDX(t, rfsDoc)
-	binDebURI := "urn:spdx:localhost/glbx/sboms/" + binManifest.String() + "/outputs/libc6.deb"
-	payload := "urn:spdx:localhost/glbx/sboms/" + rg.resultManifest(t) + "/payload"
-	if !rg.hasRel(payload, "contains", binDebURI) {
-		t.Errorf("rootfs payload does not contain binary output %s; rels=%v", binDebURI, rg.relationships())
+	rg := parseCDX(t, rfsDoc)
+	proxyRef := "imports/" + binManifest.String() + "/outputs/libc6.deb"
+	// The payload INCLUDES the shipped package (nesting), not depends on it.
+	if !rg.nests("payload", proxyRef) {
+		t.Errorf("rootfs payload does not include binary output proxy %s (nesting)", proxyRef)
 	}
-	// And the rootfs.tar.gz expandsTo the payload.
-	tarURI := "urn:spdx:localhost/glbx/sboms/" + rg.resultManifest(t) + "/outputs/rootfs.tar.gz"
-	if !rg.hasRel(tarURI, "expandsTo", payload) {
-		t.Errorf("rootfs tar does not expandTo payload")
+	// The rootfs.tar.gz contains (expands to) the payload — nested.
+	if !rg.nests("outputs/rootfs.tar.gz", "payload") {
+		t.Errorf("rootfs tar does not contain payload (nesting)")
+	}
+	// The proxy carries the binary's BOM-Link.
+	proxy, ok := rg.comp(proxyRef)
+	if !ok {
+		t.Fatalf("rootfs doc missing import proxy %s", proxyRef)
+	}
+	wantLink := "urn:cdx:" + testSerialUUID("localhost", binManifest) + "/1#outputs/libc6.deb"
+	if link, _, _ := proxy.bomLink(); link != wantLink {
+		t.Errorf("proxy BOM-Link = %q, want %q", link, wantLink)
 	}
 }
 
 // TestSBOMImageContainsIncludedImage builds two images where one includes the
-// other (disk includes initrd) and asserts the including image's output contains
-// the included image's output element by a cross-document URI.
+// other (disk includes initrd) and asserts the including image's output depends on
+// the included image's output element by a cross-document proxy.
 func TestSBOMImageContainsIncludedImage(t *testing.T) {
 	store := newStore(t)
 	root := t.TempDir()
 
-	// Minimal image type dirs with a build script and conf.yml so recipe hashing
-	// finds files.
 	mkType := func(name string) string {
 		dir := filepath.Join(root, "images.d", name)
 		mustWrite(t, filepath.Join(dir, "build"), "#!/bin/sh\n")
@@ -332,7 +442,6 @@ func TestSBOMImageContainsIncludedImage(t *testing.T) {
 		return dir
 	}
 
-	// A shared rootfs stub with a planted manifest+SBOM.
 	srcDir := filepath.Join(root, "pkgs", "base-files")
 	writeSourcePkg(t, srcDir, "Source: base-files\nPackage: base-files\n", "")
 	src := NewDebianPkgBuild(DebianPkgBuildConfig{Name: "base-files", PkgDir: srcDir, Arch: "amd64", Store: store})
@@ -348,22 +457,21 @@ func TestSBOMImageContainsIncludedImage(t *testing.T) {
 	rootfsTar, _ := store.Blobs.Store(strings.NewReader("rootfs tar"))
 	storeManifestAndSBOM(t, store, rootfs, []artifact.Output{{Name: "rootfs.tar.gz", Hash: rootfsTar}}, map[string]objstore.Hash{"base-files.deb": debBlob, "control:base-files": ctlBlob})
 
-	// initrd image.
 	initrd := newImage(ImageConfig{Name: "initrd", Arch: "amd64", TypeDir: mkType("initrd"), Rootfs: rootfs, BaseDir: root, Store: store})
 	initrdBlob, _ := store.Blobs.Store(strings.NewReader("initrd image bytes"))
 	initrdManifest, _ := storeManifestAndSBOM(t, store, initrd, []artifact.Output{{Name: imageOutputName, Hash: initrdBlob}}, map[string]objstore.Hash{"rootfs.tar.gz": rootfsTar})
 
-	// disk image includes initrd.
 	disk := newImage(ImageConfig{Name: "disk", Arch: "amd64", TypeDir: mkType("disk"), Rootfs: rootfs, BaseDir: root, Store: store})
 	disk.setInputs([]imageInput{{label: "initrd", imageDep: initrd}})
 	diskBlob, _ := store.Blobs.Store(strings.NewReader("disk image bytes"))
 	_, diskDoc := storeManifestAndSBOM(t, store, disk, []artifact.Output{{Name: imageOutputName, Hash: diskBlob}}, map[string]objstore.Hash{"rootfs.tar.gz": rootfsTar, imageOutputName: initrdBlob})
 
-	dg := parseSPDX(t, diskDoc)
-	diskImgURI := "urn:spdx:localhost/glbx/sboms/" + dg.resultManifest(t) + "/outputs/" + segEscape(imageOutputName)
-	initrdImgURI := "urn:spdx:localhost/glbx/sboms/" + initrdManifest.String() + "/outputs/" + segEscape(imageOutputName)
-	if !dg.hasRel(diskImgURI, "contains", initrdImgURI) {
-		t.Errorf("disk image does not contain included initrd image %s; rels=%v", initrdImgURI, dg.relationships())
+	dg := parseCDX(t, diskDoc)
+	diskImgRef := "outputs/" + segEscape(imageOutputName)
+	initrdProxyRef := "imports/" + initrdManifest.String() + "/outputs/" + segEscape(imageOutputName)
+	// The disk image output CONTAINS the included initrd image (nesting), not depends.
+	if !dg.nests(diskImgRef, initrdProxyRef) {
+		t.Errorf("disk image output does not contain included initrd image proxy %s (nesting)", initrdProxyRef)
 	}
 }
 
@@ -387,9 +495,8 @@ func storeManifestOnly(t *testing.T, store *objstore.Store, a artifact.Artifact,
 // TestSBOMImportUndefinedWhenProducerSBOMMissing covers the cache-hit / cross-
 // namespace case: the producer's manifest resolves but its SBOM document is not in
 // the local store under this namespace. The consumer SBOM must still build; the
-// cross-document reference must survive as an ExternalMap with the foreign URN, no
-// defining-file element, no definingArtifact/locationHint, and an unavailable
-// comment; and every structural edge to the foreign element must be unchanged.
+// cross-document reference must survive as a proxy with the BOM-Link URN, no pinned
+// hashes, a glbx:import:unavailable property, and every structural edge unchanged.
 func TestSBOMImportUndefinedWhenProducerSBOMMissing(t *testing.T) {
 	store := newStore(t)
 	root := t.TempDir()
@@ -405,12 +512,9 @@ func TestSBOMImportUndefinedWhenProducerSBOMMissing(t *testing.T) {
 	srcOuts := []artifact.Output{{Name: "libc6.deb", Hash: debBlob}, {Name: "control:libc6", Hash: ctlBlob}}
 	// Give the binary validation byte-distinct outputs so its output-manifest hash
 	// differs from the source build's: the test helpers do not fold provenance, so
-	// identical outputs would collide on one shared SBOM map key and the source's
-	// stored SBOM would masquerade as the binary's.
+	// identical outputs would collide on one shared SBOM map key.
 	binDebBlob, _ := store.Blobs.Store(strings.NewReader("libc6 deb (binary validation re-emit)"))
 	binOuts := []artifact.Output{{Name: "libc6.deb", Hash: binDebBlob}, {Name: "control:libc6", Hash: ctlBlob}}
-	// Source build gets a full SBOM; the binary validation gets ONLY a manifest, as
-	// if it were pulled from cache (or built under a different namespace).
 	storeManifestAndSBOM(t, store, src, srcOuts, nil)
 	binManifest := storeManifestOnly(t, store, bin, binOuts)
 
@@ -421,45 +525,32 @@ func TestSBOMImportUndefinedWhenProducerSBOMMissing(t *testing.T) {
 
 	// The rootfs SBOM must generate without error despite the missing producer SBOM.
 	_, rfsDoc := storeManifestAndSBOM(t, store, rootfs, rootfsOuts, rootfsInputs)
-	rg := parseSPDX(t, rfsDoc)
+	rg := parseCDX(t, rfsDoc)
 
-	binDebURI := "urn:spdx:localhost/glbx/sboms/" + binManifest.String() + "/outputs/libc6.deb"
-
-	// The ExternalMap for the foreign element must still exist, but be marked
-	// undefined: foreign URN present; no definingArtifact; no locationHint; a comment.
-	var im map[string]any
-	for _, m := range rg.importMaps() {
-		if m["externalSpdxId"] == binDebURI {
-			im = m
-			break
-		}
+	proxyRef := "imports/" + binManifest.String() + "/outputs/libc6.deb"
+	proxy, ok := rg.comp(proxyRef)
+	if !ok {
+		t.Fatalf("rootfs doc dropped the import proxy %s; comps=%v", proxyRef, rg.bomRefs())
 	}
-	if im == nil {
-		t.Fatalf("rootfs doc dropped the import of %s; imports=%v", binDebURI, rg.importMaps())
+	// BOM-Link present; NO pinned hashes; unavailable property set.
+	link, pinned, _ := proxy.bomLink()
+	wantLink := "urn:cdx:" + testSerialUUID("localhost", binManifest) + "/1#outputs/libc6.deb"
+	if link != wantLink {
+		t.Errorf("undefined-import proxy BOM-Link = %q, want %q", link, wantLink)
 	}
-	if _, ok := im["definingArtifact"]; ok {
-		t.Errorf("undefined import must not carry definingArtifact: %v", im)
+	if pinned {
+		t.Errorf("undefined-import proxy must NOT pin producer bytes")
 	}
-	if _, ok := im["locationHint"]; ok {
-		t.Errorf("undefined import must not carry locationHint: %v", im)
-	}
-	if c, _ := im["comment"].(string); !strings.Contains(c, "unavailable") {
-		t.Errorf("undefined import comment = %q, want it to mention unavailable", c)
+	if proxy.prop("glbx:import:unavailable") != "true" {
+		t.Errorf("undefined-import proxy must carry glbx:import:unavailable=true: %+v", proxy.Properties)
 	}
 
-	// No documents/<binManifest> defining-file element may exist (nothing to pin).
-	defURI := "urn:spdx:localhost/glbx/sboms/" + rg.resultManifest(t) + "/documents/" + binManifest.String()
-	if rg.ids()[defURI] {
-		t.Errorf("undefined import must not emit a defining-file element %s", defURI)
+	// Structure is unchanged by the missing producer: the payload still INCLUDES the
+	// proxy (nesting), and the build action still consumes it (workflow input).
+	if !rg.nests("payload", proxyRef) {
+		t.Errorf("rootfs payload must still include %s (nesting)", proxyRef)
 	}
-
-	// Structural edges to the foreign element are unchanged.
-	payload := "urn:spdx:localhost/glbx/sboms/" + rg.resultManifest(t) + "/payload"
-	if !rg.hasRel(payload, "contains", binDebURI) {
-		t.Errorf("rootfs payload must still contain %s; rels=%v", binDebURI, rg.relationships())
-	}
-	build := "urn:spdx:localhost/glbx/sboms/" + rg.resultManifest(t) + "/artifact-build"
-	if !rg.hasRel(build, "hasInput", binDebURI) {
-		t.Errorf("rootfs build must still have hasInput -> %s", binDebURI)
+	if !rg.buildConsumes(t, proxyRef) {
+		t.Errorf("rootfs build action must still consume %s as a workflow input", proxyRef)
 	}
 }

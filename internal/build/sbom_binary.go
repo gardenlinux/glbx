@@ -9,14 +9,14 @@ import (
 	"github.com/gardenlinux/glbx/internal/objstore"
 )
 
-// SBOM writes the SPDX document for a binary-package validation. The validation
+// SBOM writes the CycloneDX document for a binary-package validation. The validation
 // re-emits the source build's selected .deb and control byte-for-byte, so this
 // document imports the source build's output elements and records copiedTo edges
 // to its own re-emitted outputs, rather than describing the payload from scratch.
 func (b *debianBinaryPkg) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	store := sctx.Store
 	b.resolveExtraDeps()
-	d := newSPDXDoc(sctx.Namespace, sctx.Manifest)
+	d := newCDXDoc(sctx.Namespace, sctx.Manifest)
 
 	agent := d.addAgent()
 	build := d.addArtifactBuild("debian-binary-pkg", b.sourceBuild.Arch, b.Key(), agent)
@@ -27,8 +27,8 @@ func (b *debianBinaryPkg) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	srcDebElem := d.importElement(srcManifest, "outputs/"+segEscape(b.name+".deb"), srcDoc, srcFound)
-	srcCtlElem := d.importElement(srcManifest, "outputs/"+segEscape("control:"+b.name), srcDoc, srcFound)
+	srcDebElem := d.importProxy(srcManifest, "outputs/"+segEscape(b.name+".deb"), srcDoc, srcFound)
+	srcCtlElem := d.importProxy(srcManifest, "outputs/"+segEscape("control:"+b.name), srcDoc, srcFound)
 	d.relate(build, "hasInput", srcDebElem, "build")
 	d.relate(build, "hasInput", srcCtlElem, "build")
 
@@ -40,9 +40,9 @@ func (b *debianBinaryPkg) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	}
 	// copiedTo from each source-build output to the re-emitted output of the same
 	// name. The re-emitted element IDs are what emitPackageOutputs minted locally.
-	d.relate(srcDebElem, "copiedTo", d.spdxID("outputs/"+segEscape(b.name+".deb")), "")
+	d.relate(srcDebElem, "copiedTo", d.bomRef("outputs/"+segEscape(b.name+".deb")), "")
 	if _, ok := outputHashByName(sctx.Outputs, "control:"+b.name); ok {
-		d.relate(srcCtlElem, "copiedTo", d.spdxID("outputs/"+segEscape("control:"+b.name)), "")
+		d.relate(srcCtlElem, "copiedTo", d.bomRef("outputs/"+segEscape("control:"+b.name)), "")
 	}
 
 	// Validation bootstrap container: every package dpkg reasons over during the

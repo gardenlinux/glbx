@@ -10,13 +10,13 @@ import (
 	"github.com/gardenlinux/glbx/internal/objstore"
 )
 
-// SBOM writes the SPDX document for an assembled image. It imports the rootfs
+// SBOM writes the CycloneDX document for an assembled image. It imports the rootfs
 // payload and any included images (disk includes initrd → a contains edge to the
 // initrd's image output), describes the assembly tooling, and records the recipe
 // and literal inputs the assembly script consumed.
 func (im *Image) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	store := sctx.Store
-	d := newSPDXDoc(sctx.Namespace, sctx.Manifest)
+	d := newCDXDoc(sctx.Namespace, sctx.Manifest)
 
 	agent := d.addAgent()
 	build := d.addArtifactBuild("image", im.Arch, im.Key(), agent)
@@ -35,7 +35,7 @@ func (im *Image) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	rootfsPayload := d.importElement(rootfsManifest, "payload", rootfsDoc, rootfsFound)
+	rootfsPayload := d.importProxy(rootfsManifest, "payload", rootfsDoc, rootfsFound)
 	d.relate(build, "hasInput", rootfsPayload, "build")
 	d.relate(imgID, "contains", rootfsPayload, "")
 
@@ -56,12 +56,12 @@ func (im *Image) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		elem := d.importElement(pm, "outputs/"+segEscape(imageOutputName), dc, found)
+		elem := d.importProxy(pm, "outputs/"+segEscape(imageOutputName), dc, found)
 		d.relate(build, "hasInput", elem, "build")
 		d.relate(imgID, "contains", elem, "")
 	}
 
-	// Literal image inputs (value, not an image): a software_File the recipe read.
+	// Literal image inputs (value, not an image): a file component the recipe read.
 	for _, in := range im.inputs {
 		if in.value == nil {
 			continue
@@ -74,7 +74,7 @@ func (im *Image) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 		d.relate(build, "hasInput", fid, "build")
 	}
 
-	// Assembly recipe: the type's build script and conf.yml, each a software_File
+	// Assembly recipe: the type's build script and conf.yml, each a file component
 	// that only configures the build (no separate hasInput edge).
 	for _, rp := range []struct{ path, role string }{
 		{im.scriptPath(), "build"},
@@ -114,7 +114,7 @@ func (im *Image) SBOM(sctx artifact.SBOMContext) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		elem := d.importElement(pm, "outputs/"+segEscape(l.output), dc, found)
+		elem := d.importProxy(pm, "outputs/"+segEscape(l.output), dc, found)
 		d.relate(assemblyEnv, "contains", elem, "")
 	}
 

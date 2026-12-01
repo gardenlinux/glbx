@@ -27,12 +27,12 @@ const (
 	ociManifestType = "application/vnd.oci.image.manifest.v1+json"
 	ociEmptyType    = "application/vnd.oci.empty.v1+json"
 	ociLayerType    = "application/vnd.oci.image.layer.v1.tar"
-	// sbomClosureArtifactType marks the sbom-<M> manifest that aggregates an SPDX
-	// import closure, and spdxMediaType is the media type of each SPDX document
-	// layer within it. An ORAS pull of the tag writes one file per layer, named by
-	// its title annotation.
+	// sbomClosureArtifactType marks the sbom-<M> manifest that aggregates a
+	// CycloneDX import closure, and cdxMediaType is the media type of each CycloneDX
+	// document layer within it. An ORAS pull of the tag writes one file per layer,
+	// named by its title annotation.
 	sbomClosureArtifactType = "application/vnd.gardenlinux.glbx.sbom-closure"
-	spdxMediaType           = "application/spdx+json"
+	cdxMediaType            = "application/vnd.cyclonedx+json"
 	ociTitleAnnotation      = "org.opencontainers.image.title"
 )
 
@@ -99,13 +99,13 @@ func oneLayerManifest(blob Hash, size int64) manifest {
 func blobTag(h Hash) string { return "blob-" + h.String() }
 func mapTag(id Hash) string { return "map-" + id.String() }
 
-// sbomClosureTag is the public ORAS-pullable tag aggregating an SPDX import
+// sbomClosureTag is the public ORAS-pullable tag aggregating a CycloneDX import
 // closure for output-manifest hash M.
 func sbomClosureTag(m Hash) string { return "sbom-" + m.String() }
 
-// SBOMClosureLayer is one SPDX document in a closure manifest: the document blob
-// hash D, its byte size, and the output-manifest hash N it describes (which names
-// the file an ORAS pull writes, "<N>.spdx.json").
+// SBOMClosureLayer is one CycloneDX document in a closure manifest: the document
+// blob hash D, its byte size, and the output-manifest hash N it describes (which
+// names the file an ORAS pull writes, "<N>.cdx.json").
 type SBOMClosureLayer struct {
 	Doc      Hash
 	Size     int64
@@ -113,17 +113,17 @@ type SBOMClosureLayer struct {
 }
 
 // closureManifest builds the sbom-<M> aggregate manifest: the shared empty
-// config and one application/spdx+json layer per closure document, each titled
-// "<N>.spdx.json" so an ORAS pull materializes the flat set of SPDX files. Layers
-// are emitted in the order given (root first, then sorted producers).
+// config and one application/vnd.cyclonedx+json layer per closure document, each
+// titled "<N>.cdx.json" so an ORAS pull materializes the flat set of CycloneDX
+// files. Layers are emitted in the order given (root first, then sorted producers).
 func closureManifest(layers []SBOMClosureLayer) manifest {
 	descs := make([]descriptor, len(layers))
 	for i, l := range layers {
 		descs[i] = descriptor{
-			MediaType:   spdxMediaType,
+			MediaType:   cdxMediaType,
 			Digest:      "sha256:" + l.Doc.String(),
 			Size:        l.Size,
-			Annotations: map[string]string{ociTitleAnnotation: l.Manifest.String() + ".spdx.json"},
+			Annotations: map[string]string{ociTitleAnnotation: l.Manifest.String() + ".cdx.json"},
 		}
 	}
 	return manifest{
