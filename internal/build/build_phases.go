@@ -181,7 +181,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 				componentDir := srcDst + "/" + component
 				mountNS.Mkdir(componentDir, 0755)
 				if err := container.Run(mountNS, &container.ExecRequest{
-					Argv: []string{"tar", "-xf", tarPath, "--strip-components=1", "-C", componentDir},
+					Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", "--strip-components=1", "-C", componentDir},
 					Cwd:  "/",
 				}); err != nil {
 					stack.Close()
@@ -191,7 +191,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 			}
 		}
 		if err := container.Run(mountNS, &container.ExecRequest{
-			Argv: []string{"tar", "-xf", tarPath, "--strip-components=1", "-C", srcDst},
+			Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", "--strip-components=1", "-C", srcDst},
 			Cwd:  "/",
 		}); err != nil {
 			stack.Close()
