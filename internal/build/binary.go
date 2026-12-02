@@ -174,8 +174,38 @@ func (b *debianBinaryPkg) resolveExtraDeps() {
 	}
 }
 
+// closureDeps returns every debianBinaryPkg reachable from this binary via
+// extraDeps and includes (including b itself), deduplicated by name. It is the
+// same walk buildLocalSet performs, exposed so the locality check can pull each
+// dep's built control blob.
+func (b *debianBinaryPkg) closureDeps() []*debianBinaryPkg {
+	seen := make(map[string]bool)
+	var out []*debianBinaryPkg
+	var walk func(bp *debianBinaryPkg)
+	walk = func(bp *debianBinaryPkg) {
+		if seen[bp.name] {
+			return
+		}
+		seen[bp.name] = true
+		out = append(out, bp)
+		bp.resolveExtraDeps()
+		for _, dep := range bp.extraDeps {
+			walk(dep)
+		}
+		for _, inc := range bp.includes {
+			walk(inc)
+		}
+	}
+	walk(b)
+	return out
+}
+
 // Inputs references the .deb and control for this binary plus those of any
-// sibling Includes, all sourced from the parent source build's manifest.
+// sibling Includes, all sourced from the parent source build's manifest. It
+// also pulls the built control blob of every dependency in the locality
+// closure, so validateLocality can read each dep's build-time-expanded
+// Provides (e.g. perl-base's ${perlapi:Provides} -> perlapi-<ver>) rather than
+// the unexpanded source control.
 func (b *debianBinaryPkg) Inputs() []artifact.Input {
 	b.resolveExtraDeps()
 	inputs := []artifact.Input{
@@ -187,6 +217,22 @@ func (b *debianBinaryPkg) Inputs() []artifact.Input {
 			artifact.Input{Source: b.sourceBuild, Name: sib.name + ".deb"},
 			artifact.Input{Source: b.sourceBuild, Name: "control:" + sib.name},
 		)
+	}
+	// Built control of every closure dep, keyed "control:<name>" (same scheme as
+	// self/siblings; names are distinct so there is no collision). Deduplicated.
+	seen := map[string]bool{b.name: true}
+	for _, sib := range b.includes {
+		seen[sib.name] = true
+	}
+	for _, dep := range b.closureDeps() {
+		if seen[dep.name] {
+			continue
+		}
+		seen[dep.name] = true
+		inputs = append(inputs, artifact.Input{
+			Source: dep.sourceBuild,
+			Name:   "control:" + dep.name,
+		})
 	}
 	return inputs
 }
@@ -246,7 +292,7 @@ func (b *debianBinaryPkg) Build(ctx artifact.BuildContext) ([]artifact.Output, e
 		return nil, fmt.Errorf("binary package %s: control metadata not found", b.name)
 	}
 
-	if err := b.validateLocality(ctx.Store, controlHash); err != nil {
+	if err := b.validateLocality(ctx.Store, controlHash, ctx.Inputs); err != nil {
 		return nil, err
 	}
 	l.Info("%s: locality check passed", b.name)
@@ -264,7 +310,7 @@ func (b *debianBinaryPkg) Build(ctx artifact.BuildContext) ([]artifact.Output, e
 // validateLocality parses the binary's control stanza and verifies every
 // runtime Depends/Pre-Depends alternative is satisfiable either from the local
 // build closure or from this binary's declared lockfile_deps allowance.
-func (b *debianBinaryPkg) validateLocality(store *objstore.Store, controlHash objstore.Hash) error {
+func (b *debianBinaryPkg) validateLocality(store *objstore.Store, controlHash objstore.Hash, inputs map[string]objstore.Hash) error {
 	reader, err := store.Blobs.Open(controlHash)
 	if err != nil {
 		return fmt.Errorf("binary package %s: open control blob: %w", b.name, err)
@@ -296,6 +342,25 @@ func (b *debianBinaryPkg) validateLocality(store *objstore.Store, controlHash ob
 	}
 
 	localSet := b.buildLocalSet()
+
+	// Augment the local virtual set with Provides read from each closure dep's
+	// BUILT control (available via inputs as "control:<name>"). The static
+	// ProvidesMap in buildLocalSet only sees source control, so build-time
+	// substvar Provides such as perl-base's ${perlapi:Provides} -> perlapi-<ver>
+	// are invisible there; the built control has them expanded.
+	for _, dep := range b.closureDeps() {
+		h, ok := inputs["control:"+dep.name]
+		if !ok {
+			continue
+		}
+		virts, err := providesFromControlBlob(store, h)
+		if err != nil {
+			return fmt.Errorf("binary package %s: read built Provides for %s: %w", b.name, dep.name, err)
+		}
+		for _, v := range virts {
+			localSet[v] = true
+		}
+	}
 
 	lockfileAllowed := make(map[string]bool)
 	for _, name := range b.lockfileDepNames() {
@@ -349,6 +414,26 @@ func (b *debianBinaryPkg) buildLocalSet() map[string]bool {
 		}
 	}
 	return local
+}
+
+// providesFromControlBlob opens a built control blob and returns the virtual
+// package names from its Provides: field, with version constraints stripped.
+// Unlike the static source-control ProvidesMap, this reflects build-time
+// substvar expansion (e.g. ${perlapi:Provides}).
+func providesFromControlBlob(store *objstore.Store, h objstore.Hash) ([]string, error) {
+	reader, err := store.Blobs.Open(h)
+	if err != nil {
+		return nil, fmt.Errorf("open control blob: %w", err)
+	}
+	defer reader.Close()
+	control, err := deb822.NewReader(reader).Next()
+	if err != nil {
+		return nil, fmt.Errorf("parse control: %w", err)
+	}
+	if v := control["provides"]; v != "" {
+		return splitProvides(v), nil
+	}
+	return nil, nil
 }
 
 // altSatisfied reports whether at least one alternative name is in set.
