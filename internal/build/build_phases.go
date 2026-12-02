@@ -15,6 +15,7 @@ import (
 	"github.com/gardenlinux/glbx/internal/debian/index"
 	"github.com/gardenlinux/glbx/internal/log"
 	"github.com/gardenlinux/glbx/internal/objstore"
+	"github.com/gardenlinux/glbx/internal/stream"
 )
 
 // buildLocalIndexForBuild creates a package index for the build chroot by
@@ -148,6 +149,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 	}
 
 	var origBinds []string
+	hostBlobPaths := make(map[string]string)
 	for _, ref := range refs {
 		if strings.HasSuffix(ref.File, ".asc") || strings.HasSuffix(ref.File, ".sig") {
 			continue
@@ -157,6 +159,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 			l.Warn("orig tarball %s: %v", ref.File, err)
 			continue
 		}
+		hostBlobPaths[ref.File] = blobPath
 		tarDst := rootfsPath + "/src/" + ref.File
 		if err := mountNS.CreateFile(tarDst, 0644); err != nil {
 			l.Warn("create %s: %v", ref.File, err)
@@ -169,19 +172,31 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 		origBinds = append(origBinds, tarDst)
 	}
 
-	for i, ref := range refs {
+	for _, ref := range refs {
 		if strings.HasSuffix(ref.File, ".asc") || strings.HasSuffix(ref.File, ".sig") {
 			continue
 		}
 		tarPath := rootfsPath + "/src/" + ref.File
-		if i > 0 && strings.Contains(ref.File, ".orig-") {
+		// Classify by filename, matching dpkg-source: a component tarball is
+		// named <pkg>_<ver>.orig-<component>.tar.<ext>; the main tarball is
+		// <pkg>_<ver>.orig.tar.<ext>. Position in the refs list is meaningless.
+		// Strip the single top-level wrapper directory only when the archive has
+		// exactly one (flat tarballs, e.g. IANA tzdata, have none).
+		strip := 1
+		if hasWrapper, err := origTarballHasSingleTopDir(hostBlobPaths[ref.File]); err != nil {
+			l.Warn("inspect orig tarball %s: %v (assuming wrapper dir)", ref.File, err)
+		} else if !hasWrapper {
+			strip = 0
+		}
+		stripArg := fmt.Sprintf("--strip-components=%d", strip)
+		if strings.Contains(ref.File, ".orig-") {
 			parts := strings.SplitN(ref.File, ".orig-", 2)
 			if len(parts) == 2 {
 				component := strings.SplitN(parts[1], ".tar", 2)[0]
 				componentDir := srcDst + "/" + component
 				mountNS.Mkdir(componentDir, 0755)
 				if err := container.Run(mountNS, &container.ExecRequest{
-					Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", "--strip-components=1", "-C", componentDir},
+					Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", stripArg, "-C", componentDir},
 					Cwd:  "/",
 				}); err != nil {
 					stack.Close()
@@ -191,7 +206,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 			}
 		}
 		if err := container.Run(mountNS, &container.ExecRequest{
-			Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", "--anchored", "--exclude=*/debian", "--exclude=*/debian/*", "--strip-components=1", "-C", srcDst},
+			Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", "--anchored", "--exclude=*/debian", "--exclude=*/debian/*", stripArg, "-C", srcDst},
 			Cwd:  "/",
 		}); err != nil {
 			stack.Close()
@@ -246,6 +261,52 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 		}
 	}
 	return cont, cleanup, nil
+}
+
+// origTarballHasSingleTopDir reports whether every member of the orig tarball at
+// hostPath lives under one common top-level directory (the conventional
+// <pkg>-<ver>/ wrapper). It returns false for a "flat" tarball whose members sit
+// at the archive root (e.g. IANA tzdata), where stripping a path component would
+// discard real files. Used to decide tar's --strip-components for orig
+// extraction, mirroring dpkg-source's single-wrapper-directory behaviour.
+func origTarballHasSingleTopDir(hostPath string) (bool, error) {
+	if hostPath == "" {
+		return false, fmt.Errorf("no host path for orig tarball")
+	}
+	f, err := os.Open(hostPath)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	dr, err := stream.AutoDecompress(f, hostPath)
+	if err != nil {
+		return false, err
+	}
+	defer dr.Close()
+	entries, err := stream.TarList(dr)
+	if err != nil {
+		return false, err
+	}
+	if len(entries) == 0 {
+		return false, fmt.Errorf("empty tarball")
+	}
+	top := ""
+	for _, e := range entries {
+		e = strings.TrimPrefix(e, "./")
+		if e == "" {
+			continue
+		}
+		first := strings.SplitN(e, "/", 2)[0]
+		if first == "" {
+			continue
+		}
+		if top == "" {
+			top = first
+		} else if first != top {
+			return false, nil
+		}
+	}
+	return top != "", nil
 }
 
 // runBuildInContainer registers the unpacked build deps with dpkg, creates the
