@@ -214,15 +214,18 @@ func extractLegacyWithDiff(cfg ImportConfig, pkg *sourcePackage, files map[strin
 	// otherwise make diff fail to read the target and exit 2 ("trouble").
 	diffCmd := exec.Command("diff", "-Naur", "--no-dereference", "a", "b")
 	diffCmd.Dir = tmpDir
-	patchOutput, err := diffCmd.Output()
+	var diffStdout, diffStderr bytes.Buffer
+	diffCmd.Stdout = &diffStdout
+	diffCmd.Stderr = &diffStderr
+	err = diffCmd.Run()
+	patchOutput := diffStdout.Bytes()
 	if err != nil {
-		// diff returns exit code 1 when files differ (normal), 2+ on error
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			if exitErr.ExitCode() > 1 {
-				return fmt.Errorf("generating non-debian patch: %w", err)
-			}
-		} else {
-			return fmt.Errorf("generating non-debian patch: %w", err)
+		// diff returns exit 0 (no differences), 1 (differences found, normal),
+		// and 2+ on trouble (e.g. an unreadable file). Treat only 2+ as fatal,
+		// and surface diff's stderr so the actual cause is diagnosable.
+		exitErr, ok := err.(*exec.ExitError)
+		if !ok || exitErr.ExitCode() > 1 {
+			return fmt.Errorf("generating non-debian patch: %w\ndiff stderr: %s", err, diffStderr.String())
 		}
 	}
 
