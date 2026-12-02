@@ -208,8 +208,11 @@ func extractLegacyWithDiff(cfg ImportConfig, pkg *sourcePackage, files map[strin
 	os.RemoveAll(filepath.Join(dirA, "debian"))
 	os.RemoveAll(srcDebian)
 
-	// Generate a patch from non-debian changes using diff(1)
-	diffCmd := exec.Command("diff", "-Naur", "a", "b")
+	// Generate a patch from non-debian changes using diff(1). --no-dereference
+	// compares symlinks as links rather than following them; some upstream
+	// sources (e.g. apparmor's regression tests) ship dangling symlinks, which
+	// otherwise make diff fail to read the target and exit 2 ("trouble").
+	diffCmd := exec.Command("diff", "-Naur", "--no-dereference", "a", "b")
 	diffCmd.Dir = tmpDir
 	patchOutput, err := diffCmd.Output()
 	if err != nil {
