@@ -182,13 +182,13 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 		// <pkg>_<ver>.orig.tar.<ext>. Position in the refs list is meaningless.
 		// Strip the single top-level wrapper directory only when the archive has
 		// exactly one (flat tarballs, e.g. IANA tzdata, have none).
-		strip := 1
-		hasWrapper, err := origTarballHasSingleTopDir(hostBlobPaths[ref.File], ref.File)
+		topDir, err := origTarballTopDir(hostBlobPaths[ref.File], ref.File)
 		if err != nil {
 			stack.Close()
 			return nil, nil, fmt.Errorf("inspect orig tarball %s: %w", ref.File, err)
 		}
-		if !hasWrapper {
+		strip := 1
+		if topDir == "" {
 			strip = 0
 		}
 		stripArg := fmt.Sprintf("--strip-components=%d", strip)
@@ -208,9 +208,23 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 				continue
 			}
 		}
+		// Exclude ONLY the source-root debian/ so the orig's packaging does not
+		// clobber the imported (and possibly edited) src/debian/ (issue-02),
+		// while preserving any nested */debian/ that is real upstream content
+		// (issue-08, e.g. dracut's dracut.conf.d/debian/). tar's exclude `*`
+		// spans slashes, so a `*/debian` wildcard over-matches at every depth;
+		// an anchored literal of the exact top-level path matches only it.
+		// The exclude path is pre-strip: <wrapper>/debian for a wrapped tarball,
+		// or just debian for a flat one. Both the bare and ./-prefixed forms are
+		// excluded since archives may list members either way.
+		excludeDebian := "debian"
+		if topDir != "" {
+			excludeDebian = topDir + "/debian"
+		}
 		if err := container.Run(mountNS, &container.ExecRequest{
-			Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", "--anchored", "--exclude=*/debian", "--exclude=*/debian/*", stripArg, "-C", srcDst},
-			Cwd:  "/",
+			Argv: []string{"tar", "-xf", tarPath, "--no-same-owner", "--anchored", "--no-wildcards",
+				"--exclude=" + excludeDebian, "--exclude=./" + excludeDebian, stripArg, "-C", srcDst},
+			Cwd: "/",
 		}); err != nil {
 			stack.Close()
 			return nil, nil, fmt.Errorf("extract orig tarball %s: %w", ref.File, err)
@@ -266,36 +280,37 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 	return cont, cleanup, nil
 }
 
-// origTarballHasSingleTopDir reports whether every member of the orig tarball at
-// hostPath lives under one common top-level directory (the conventional
-// <pkg>-<ver>/ wrapper). It returns false for a "flat" tarball whose members sit
-// at the archive root (e.g. IANA tzdata), where stripping a path component would
-// discard real files. Used to decide tar's --strip-components for orig
-// extraction, mirroring dpkg-source's single-wrapper-directory behaviour.
+// origTarballTopDir returns the single common top-level directory shared by
+// every member of the orig tarball at hostPath (the conventional <pkg>-<ver>/
+// wrapper), or "" if the members do not share one — a "flat" tarball (e.g. IANA
+// tzdata) whose files sit at the archive root. The result drives two decisions:
+// whether to strip a leading path component on extraction (strip 1 iff a wrapper
+// exists), and how to name the top-level debian/ to exclude (see issue-02/08:
+// only the source-root debian/ must be excluded, never a nested */debian/).
 //
 // hostPath is the on-disk blob location (content-addressed, so it carries no
 // extension); nameHint is the logical filename (e.g. foo_1.0.orig.tar.gz) used
 // only to detect the compression format.
-func origTarballHasSingleTopDir(hostPath, nameHint string) (bool, error) {
+func origTarballTopDir(hostPath, nameHint string) (string, error) {
 	if hostPath == "" {
-		return false, fmt.Errorf("no host path for orig tarball")
+		return "", fmt.Errorf("no host path for orig tarball")
 	}
 	f, err := os.Open(hostPath)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer f.Close()
 	dr, err := stream.AutoDecompress(f, nameHint)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer dr.Close()
 	entries, err := stream.TarList(dr)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if len(entries) == 0 {
-		return false, fmt.Errorf("empty tarball")
+		return "", fmt.Errorf("empty tarball")
 	}
 	top := ""
 	for _, e := range entries {
@@ -310,10 +325,10 @@ func origTarballHasSingleTopDir(hostPath, nameHint string) (bool, error) {
 		if top == "" {
 			top = first
 		} else if first != top {
-			return false, nil
+			return "", nil
 		}
 	}
-	return top != "", nil
+	return top, nil
 }
 
 // runBuildInContainer registers the unpacked build deps with dpkg, creates the
