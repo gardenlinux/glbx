@@ -183,9 +183,12 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 		// Strip the single top-level wrapper directory only when the archive has
 		// exactly one (flat tarballs, e.g. IANA tzdata, have none).
 		strip := 1
-		if hasWrapper, err := origTarballHasSingleTopDir(hostBlobPaths[ref.File]); err != nil {
-			l.Warn("inspect orig tarball %s: %v (assuming wrapper dir)", ref.File, err)
-		} else if !hasWrapper {
+		hasWrapper, err := origTarballHasSingleTopDir(hostBlobPaths[ref.File], ref.File)
+		if err != nil {
+			stack.Close()
+			return nil, nil, fmt.Errorf("inspect orig tarball %s: %w", ref.File, err)
+		}
+		if !hasWrapper {
 			strip = 0
 		}
 		stripArg := fmt.Sprintf("--strip-components=%d", strip)
@@ -269,7 +272,11 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 // at the archive root (e.g. IANA tzdata), where stripping a path component would
 // discard real files. Used to decide tar's --strip-components for orig
 // extraction, mirroring dpkg-source's single-wrapper-directory behaviour.
-func origTarballHasSingleTopDir(hostPath string) (bool, error) {
+//
+// hostPath is the on-disk blob location (content-addressed, so it carries no
+// extension); nameHint is the logical filename (e.g. foo_1.0.orig.tar.gz) used
+// only to detect the compression format.
+func origTarballHasSingleTopDir(hostPath, nameHint string) (bool, error) {
 	if hostPath == "" {
 		return false, fmt.Errorf("no host path for orig tarball")
 	}
@@ -278,7 +285,7 @@ func origTarballHasSingleTopDir(hostPath string) (bool, error) {
 		return false, err
 	}
 	defer f.Close()
-	dr, err := stream.AutoDecompress(f, hostPath)
+	dr, err := stream.AutoDecompress(f, nameHint)
 	if err != nil {
 		return false, err
 	}
