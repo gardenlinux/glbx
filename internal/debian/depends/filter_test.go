@@ -28,11 +28,23 @@ func TestArchMatches(t *testing.T) {
 		{"hurd-any", "amd64", false},
 		{"kfreebsd-any", "amd64", false},
 
-		// "any-<cpu>" matches any OS for that CPU. Current implementation
-		// returns true for the entire prefix family without further
-		// scrutiny, which is what callers depend on.
+		// "any-<cpu>" matches any OS for that CPU only.
 		{"any-amd64", "amd64", true},
-		{"any-i386", "amd64", true},
+		{"any-i386", "amd64", false},
+		{"any-arm", "armhf", true},
+		{"any-amd64", "x32", true},
+
+		// Fully-qualified <os>-<cpu> names (dpkg strips the linux- prefix).
+		{"linux-amd64", "amd64", true},
+		{"linux-arm64", "amd64", false},
+		{"linux-amd64", "linux-amd64", true},
+		{"kfreebsd-amd64", "amd64", false},
+		{"hurd-i386", "i386", false},
+		{"musl-linux-amd64", "amd64", false},
+		{"gnu-linux-amd64", "amd64", true},
+		{"musl-linux-any", "amd64", false},
+		{"gnu-linux-any", "amd64", true},
+		{"armhf", "armel", false},
 
 		// Mismatch on a non-wildcard pattern.
 		{"powerpc", "amd64", false},
@@ -100,6 +112,18 @@ func TestMatchesArch(t *testing.T) {
 			name: "exclude_multiple_first_excludes",
 			dep:  Dependency{Name: "libfoo", ArchList: []string{"i386", "armhf"}, ArchExclude: true},
 			arch: "armhf",
+			want: false,
+		},
+		{
+			name: "include_list_linux_qualified_match",
+			dep:  Dependency{Name: "libxen-dev", ArchList: []string{"linux-amd64"}},
+			arch: "amd64",
+			want: true,
+		},
+		{
+			name: "exclude_list_linux_qualified_excludes",
+			dep:  Dependency{Name: "libfoo", ArchList: []string{"linux-amd64"}, ArchExclude: true},
+			arch: "amd64",
 			want: false,
 		},
 		{
