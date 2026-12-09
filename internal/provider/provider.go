@@ -96,6 +96,13 @@ type ImportResult struct {
 	CommitHash     string
 	FirstImport    bool
 	AlreadyPresent bool
+
+	// Path is the package directory relative to the repository root. Restore
+	// is true when the package was removed from HEAD after an earlier import:
+	// the merge must take CommitHash's tree for Path wholesale (see
+	// importer.ImportResult).
+	Path    string
+	Restore bool
 }
 
 // ImportedSource is one upstream archive stored during an import: its filename

@@ -22,6 +22,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -88,6 +89,16 @@ type ImportResult struct {
 	CommitHash     string
 	FirstImport    bool
 	AlreadyPresent bool
+
+	// Path is the package's directory relative to the repository root
+	// (<subDir>/<name>). Restore is true when the package has import history
+	// but its directory is absent from HEAD (it was removed after an earlier
+	// import): a plain merge would keep the removal for every file the import
+	// did not change, so the caller must take the import commit's tree for
+	// Path. When Restore is set and the version is unchanged, CommitHash is the
+	// previous import commit itself rather than a new one.
+	Path    string
+	Restore bool
 }
 
 // SourceEntry is one upstream archive stored during import: its filename, its
@@ -167,7 +178,23 @@ func Import(cfg ImportConfig, packageName string) (*ImportResult, error) {
 		if err != nil {
 			return nil, fmt.Errorf("importer: %w", err)
 		}
+		// A package with import history whose directory is gone from HEAD was
+		// removed after an earlier import: re-importing it must bring the full
+		// tree back, not just what changed upstream since then.
+		restore := parent != nil && !pathInHEAD(cfg.OutputDir, path.Join(cfg.SubDir, srcPkg.Name))
 		if parent != nil && parent.Version == srcPkg.Version {
+			if restore {
+				l.Info("%s %s was imported before but is absent from HEAD; restoring it from import %s", srcPkg.Name, srcPkg.Version, parent.Hash)
+				return &ImportResult{
+					Name:       srcPkg.Name,
+					Version:    srcPkg.Version,
+					Format:     srcPkg.Format,
+					Committed:  true,
+					CommitHash: parent.Hash,
+					Path:       path.Join(cfg.SubDir, srcPkg.Name),
+					Restore:    true,
+				}, nil
+			}
 			l.Info("%s %s already present, nothing to do", srcPkg.Name, srcPkg.Version)
 			return &ImportResult{
 				Name:           srcPkg.Name,
@@ -175,6 +202,9 @@ func Import(cfg ImportConfig, packageName string) (*ImportResult, error) {
 				Format:         srcPkg.Format,
 				AlreadyPresent: true,
 			}, nil
+		}
+		if restore {
+			l.Info("%s was imported before but is absent from HEAD; the merge will restore its full tree", srcPkg.Name)
 		}
 	}
 
@@ -186,7 +216,13 @@ func Import(cfg ImportConfig, packageName string) (*ImportResult, error) {
 	if !gitMode {
 		return extractToTree(cfg, srcPkg, sourceFiles, sourceSHA1)
 	}
-	return extractAndCommit(cfg, srcPkg, sourceFiles, sourceSHA1, parent)
+	res, err := extractAndCommit(cfg, srcPkg, sourceFiles, sourceSHA1, parent)
+	if err != nil {
+		return nil, err
+	}
+	res.Path = path.Join(cfg.SubDir, srcPkg.Name)
+	res.Restore = parent != nil && !pathInHEAD(cfg.OutputDir, res.Path)
+	return res, nil
 }
 
 // sourceIndex is the decompressed main/source Sources index for one repo/dist,

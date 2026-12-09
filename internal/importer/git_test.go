@@ -421,3 +421,16 @@ func TestCollectPkgMetadataRejectsCorruptLineage(t *testing.T) {
 		t.Fatal("expected an error on a commit with an unterminated metadata block")
 	}
 }
+
+func TestPathInHEAD(t *testing.T) {
+	root := gitInit(t)
+	if !pathInHEAD(root, "README") {
+		t.Error("README should be in HEAD")
+	}
+	if pathInHEAD(root, "pkgs/foo") {
+		t.Error("pkgs/foo should not be in HEAD")
+	}
+	if pathInHEAD(t.TempDir(), "x") {
+		t.Error("non-repo should report absent")
+	}
+}

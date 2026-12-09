@@ -192,6 +192,8 @@ func (debianImporter) Import(op OpContext, name string, opts ImportOptions) (*Im
 		CommitHash:     result.CommitHash,
 		FirstImport:    result.FirstImport,
 		AlreadyPresent: result.AlreadyPresent,
+		Path:           result.Path,
+		Restore:        result.Restore,
 	}
 	for _, s := range result.Sources {
 		out.Sources = append(out.Sources, ImportedSource{Name: s.Name, Hash: s.Hash.String()})

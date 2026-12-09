@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 
 	"github.com/gardenlinux/glbx/internal/log"
 	"github.com/gardenlinux/glbx/internal/objstore"
@@ -131,6 +133,9 @@ func cmdImport(args []string) error {
 // working-tree status is printed, and a non-zero result is returned so the
 // exit-status contract (0 only when the tree is conflict-free) is preserved.
 func runMergeWithAutoResolve(ctx context.Context, l *log.Logger, store *objstore.Store, outputDir string, params provider.Params, namespace string, result *provider.ImportResult) error {
+	if result.Restore {
+		return runRestoreMerge(l, outputDir, result)
+	}
 	argv := []string{"-C", outputDir, "merge", "--no-edit"}
 	if result.FirstImport {
 		argv = append(argv, "--allow-unrelated-histories")
@@ -197,6 +202,68 @@ func runMergeWithAutoResolve(ctx context.Context, l *log.Logger, store *objstore
 	return nil
 }
 
+// runRestoreMerge merges an import for a package whose directory was removed
+// from HEAD after an earlier import. A plain three-way merge would keep the
+// removal for every file the import did not change (the merge base still has
+// them), so after merging the import commit, its tree for result.Path is taken
+// wholesale. This also resolves the modify/delete conflicts such a merge
+// reports for files that did change. When the import commit is already an
+// ancestor (same version re-imported), there is nothing to merge and the path
+// is restored in a plain commit.
+func runRestoreMerge(l *log.Logger, outputDir string, result *provider.ImportResult) error {
+	if _, err := os.Lstat(filepath.Join(outputDir, result.Path)); err == nil {
+		return fmt.Errorf("%s is absent from HEAD but exists in the working tree (uncommitted); commit or remove it, then re-run the import", result.Path)
+	}
+
+	merge := exec.Command("git", "-C", outputDir, "merge", "--no-edit", "--no-commit", "--no-ff", result.CommitHash)
+	merge.Stdin = os.Stdin
+	merge.Stdout = os.Stdout
+	merge.Stderr = os.Stderr
+	merr := merge.Run()
+	if merr != nil {
+		if _, ok := merr.(*exec.ExitError); !ok {
+			return fmt.Errorf("git merge: %w", merr)
+		}
+		if !mergeInProgress(outputDir) {
+			return fmt.Errorf("git merge of %s did not start (see git output above; typically uncommitted changes the merge would overwrite): commit or stash them, then re-run the import (import commit %s is kept and can also be merged manually)", result.Name, result.CommitHash)
+		}
+	}
+	merging := mergeInProgress(outputDir)
+
+	checkout := exec.Command("git", "-C", outputDir, "checkout", result.CommitHash, "--", result.Path)
+	checkout.Stderr = os.Stderr
+	if err := checkout.Run(); err != nil {
+		return fmt.Errorf("restore %s from import %s: %w", result.Path, result.CommitHash, err)
+	}
+
+	unmerged, err := exec.Command("git", "-C", outputDir, "diff", "--name-only", "--diff-filter=U").Output()
+	if err != nil {
+		return fmt.Errorf("list unmerged paths: %w", err)
+	}
+	if len(strings.TrimSpace(string(unmerged))) > 0 {
+		if status, serr := printGitStatus(outputDir); serr == nil {
+			fmt.Fprint(os.Stderr, status)
+		}
+		return fmt.Errorf("restored %s from the import, but conflicts outside it remain; resolve them (see status above), then commit", result.Path)
+	}
+
+	var commit *exec.Cmd
+	if merging {
+		commit = exec.Command("git", "-C", outputDir, "commit", "--no-edit")
+	} else {
+		commit = exec.Command("git", "-C", outputDir, "commit", "-m",
+			fmt.Sprintf("Restore %s %s from import %s", result.Name, result.Version, result.CommitHash))
+	}
+	commit.Stdin = os.Stdin
+	commit.Stdout = os.Stdout
+	commit.Stderr = os.Stderr
+	if err := commit.Run(); err != nil {
+		return fmt.Errorf("commit restored %s: %w", result.Path, err)
+	}
+	l.Info("restored %s (previously removed) from import %s", result.Path, result.CommitHash)
+	return nil
+}
+
 // mergeInProgress reports whether the repository at dir has a merge underway
 // (MERGE_HEAD exists), i.e. a merge started and stopped on conflicts rather
 // than being refused before it began.
@@ -224,6 +291,8 @@ type importJSON struct {
 	Commit         string `json:"commit"`
 	FirstImport    bool   `json:"first_import"`
 	AlreadyPresent bool   `json:"already_present"`
+	Restore        bool   `json:"restore,omitempty"`
+	Path           string `json:"path,omitempty"`
 }
 
 // printImportResult writes the import result as a single JSON object for
@@ -235,6 +304,8 @@ func printImportResult(w io.Writer, result *provider.ImportResult) error {
 		Commit:         result.CommitHash,
 		FirstImport:    result.FirstImport,
 		AlreadyPresent: result.AlreadyPresent,
+		Restore:        result.Restore,
+		Path:           result.Path,
 	}
 	return json.NewEncoder(w).Encode(obj)
 }

@@ -337,3 +337,9 @@ func commitImportTree(root, subDir, contentDir, pkg, message, parent string) (st
 	}
 	return git(args...)
 }
+
+// pathInHEAD reports whether path (relative to the repository root) exists in
+// the tree of HEAD's commit. An unborn branch has no tree, so nothing exists.
+func pathInHEAD(root, p string) bool {
+	return exec.Command("git", "-C", root, "cat-file", "-e", "HEAD:"+p).Run() == nil
+}
