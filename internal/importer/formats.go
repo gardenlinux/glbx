@@ -234,20 +234,40 @@ func extractLegacyWithDiff(cfg ImportConfig, pkg *sourcePackage, files map[strin
 	// filename matters.
 	patchOutput = stripDiffTimestamps(patchOutput)
 
-	// If there are non-debian changes, save as a quilt patch
+	// If there are non-debian changes, save them as the first quilt patch.
+	// It goes ahead of any series the package already carries (e.g. one
+	// applied from debian/rules via dh --with quilt): in 1.0 the diff is
+	// applied at unpack time, before such patches.
 	if len(patchOutput) > 0 {
 		patchesDir := filepath.Join(dstDebian, "patches")
 		if err := os.MkdirAll(patchesDir, 0o755); err != nil {
 			return fmt.Errorf("creating patches dir: %w", err)
 		}
 		patchPath := filepath.Join(patchesDir, "debian.patch")
+		if _, err := os.Lstat(patchPath); err == nil {
+			return fmt.Errorf("debian/patches/debian.patch already exists in the source package")
+		}
 		if err := os.WriteFile(patchPath, patchOutput, 0o644); err != nil {
 			return fmt.Errorf("writing debian.patch: %w", err)
 		}
 		seriesPath := filepath.Join(patchesDir, "series")
-		if err := os.WriteFile(seriesPath, []byte("debian.patch\n"), 0o644); err != nil {
+		existing, err := os.ReadFile(seriesPath)
+		if err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("reading series file: %w", err)
+		}
+		if err := os.WriteFile(seriesPath, append([]byte("debian.patch\n"), existing...), 0o644); err != nil {
 			return fmt.Errorf("writing series file: %w", err)
 		}
+	}
+
+	// Convert to 3.0 (quilt) so dpkg-source applies debian/patches at build
+	// time; 1.0 never does, which would leave the upstream changes unapplied.
+	formatDir := filepath.Join(dstDebian, "source")
+	if err := os.MkdirAll(formatDir, 0o755); err != nil {
+		return fmt.Errorf("creating debian/source: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(formatDir, "format"), []byte("3.0 (quilt)\n"), 0o644); err != nil {
+		return fmt.Errorf("writing debian/source/format: %w", err)
 	}
 
 	return nil

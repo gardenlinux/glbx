@@ -50,6 +50,13 @@ type legacyFixture struct {
 // non-debian changes?" check inside extractLegacyWithDiff.
 func buildLegacyFixture(t *testing.T, cfg ImportConfig, includeNonDebianChange bool) legacyFixture {
 	t.Helper()
+	return buildLegacyFixtureWith(t, cfg, includeNonDebianChange, "")
+}
+
+// buildLegacyFixtureWith is buildLegacyFixture with extra unified-diff hunks
+// appended to the .diff.gz (e.g. a debian/patches/series the package ships).
+func buildLegacyFixtureWith(t *testing.T, cfg ImportConfig, includeNonDebianChange bool, extraDiff string) legacyFixture {
+	t.Helper()
 
 	const origName = "testpkg_1.0.orig.tar.gz"
 	const diffName = "testpkg_1.0-1.diff.gz"
@@ -86,6 +93,8 @@ func buildLegacyFixture(t *testing.T, cfg ImportConfig, includeNonDebianChange b
 	diff.WriteString("+  * Initial.\n")
 	diff.WriteString("+\n")
 	diff.WriteString("+ -- nobody <nobody@localhost>  Thu, 01 Jan 1970 00:00:00 +0000\n")
+
+	diff.WriteString(extraDiff)
 
 	diffHash := stageBlob(t, cfg, createGzipData(t, diff.Bytes()))
 
@@ -179,6 +188,46 @@ func TestExtractLegacyWithDiffSplitsDebianFromNonDebian(t *testing.T) {
 	if strings.Contains(string(patchData), "debian/control") || strings.Contains(string(patchData), "debian/changelog") {
 		t.Errorf("debian.patch should NOT include debian/ paths, got:\n%s", string(patchData))
 	}
+	assertSourceFormat(t, pkgDir, "3.0 (quilt)\n")
+}
+
+func assertSourceFormat(t *testing.T, pkgDir, want string) {
+	t.Helper()
+	got, err := os.ReadFile(filepath.Join(pkgDir, "src", "debian", "source", "format"))
+	if err != nil {
+		t.Fatalf("debian/source/format: %v", err)
+	}
+	if string(got) != want {
+		t.Errorf("debian/source/format = %q, want %q", got, want)
+	}
+}
+
+// TestExtractLegacyWithDiffKeepsExistingSeries: a 1.0 package applying its
+// own quilt series from debian/rules keeps it; debian.patch goes first.
+func TestExtractLegacyWithDiffKeepsExistingSeries(t *testing.T) {
+	cfg, outDir := newLegacyTestConfig(t)
+
+	extra := "--- a/debian/patches/series\t1970-01-01 00:00:00.000000000 +0000\n" +
+		"+++ b/debian/patches/series\t1970-01-01 00:00:00.000000000 +0000\n" +
+		"@@ -0,0 +1 @@\n" +
+		"+own.diff\n"
+	fx := buildLegacyFixtureWith(t, cfg, true, extra)
+
+	pkgDir := filepath.Join(outDir, "pkgs", fx.pkg.Name)
+	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+		t.Fatalf("mkdir pkgDir: %v", err)
+	}
+	if err := extractLegacyWithDiff(cfg, fx.pkg, fx.files, pkgDir, fx.diffName); err != nil {
+		t.Fatalf("extractLegacyWithDiff: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(pkgDir, "src", "debian", "patches", "series"))
+	if err != nil {
+		t.Fatalf("series: %v", err)
+	}
+	if string(got) != "debian.patch\nown.diff\n" {
+		t.Errorf("series = %q, want debian.patch then own.diff", got)
+	}
+	assertSourceFormat(t, pkgDir, "3.0 (quilt)\n")
 }
 
 // TestExtractLegacyWithDiffNoNonDebianChanges confirms that when a 1.0+diff
@@ -209,6 +258,7 @@ func TestExtractLegacyWithDiffNoNonDebianChanges(t *testing.T) {
 	if _, err := os.Stat(patchesDir); !os.IsNotExist(err) {
 		t.Errorf("debian/patches should not exist when diff has no non-debian changes (stat err = %v)", err)
 	}
+	assertSourceFormat(t, pkgDir, "3.0 (quilt)\n")
 }
 
 // TestExtractLegacyWithDiffMissingOrig confirms a clear error when the
