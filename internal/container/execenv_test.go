@@ -1094,3 +1094,58 @@ func TestDisableASLRPersonality(t *testing.T) {
 		t.Fatalf("ADDR_NO_RANDOMIZE unexpectedly set without flag: personality=%s", off)
 	}
 }
+
+// /dev/shm must be a writable tmpfs so POSIX shm/semaphores (shm_open,
+// sem_open, Python multiprocessing locks) work inside the container.
+func TestContainerDevShmMounted(t *testing.T) {
+	stubPath := requireStub(t)
+	rootfs := buildMinimalRootfs(t)
+
+	base := NewBaseExecEnv()
+	defer base.Close()
+
+	userNS, err := NewUserNS(UserNSConfig{Ctx: testCtx(), Parent: base, StubPath: stubPath, IDCount: 65536})
+	if err != nil {
+		t.Fatalf("create userns: %v", err)
+	}
+	defer userNS.Close()
+
+	cont, err := NewContainer(ContainerConfig{Ctx: testCtx(), Parent: userNS, StubPath: stubPath, Rootfs: rootfs})
+	if err != nil {
+		t.Fatalf("create container: %v", err)
+	}
+	defer cont.Close()
+
+	r, w, _ := os.Pipe()
+	devNull, _ := os.Open("/dev/null")
+	defer devNull.Close()
+
+	pid, err := cont.Exec(&ExecRequest{
+		Argv: []string{"/bin/sh", "-c", "echo ok > /dev/shm/probe && /bin/cat /dev/shm/probe /proc/self/mountinfo"},
+		Env:  []string{"PATH=/bin"},
+		FDs:  []*os.File{devNull, w, devNull},
+	})
+	w.Close()
+	if err != nil {
+		r.Close()
+		t.Fatalf("exec: %v", err)
+	}
+	out, _ := io.ReadAll(r)
+	r.Close()
+	if code, _ := cont.Wait(pid); code != 0 {
+		t.Fatalf("writing /dev/shm failed (exit %d):\n%s", code, out)
+	}
+	if !strings.HasPrefix(string(out), "ok\n") {
+		t.Fatalf("expected probe content, got:\n%s", out)
+	}
+	found := false
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) > 4 && f[4] == "/dev/shm" && strings.Contains(line, " - tmpfs ") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no tmpfs mounted at /dev/shm in mountinfo:\n%s", out)
+	}
+}

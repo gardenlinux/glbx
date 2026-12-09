@@ -121,6 +121,15 @@ func (c *Container) setupMounts() error {
 		return fmt.Errorf("mount devpts: %w", err)
 	}
 
+	// POSIX shared memory and named semaphores (shm_open/sem_open, and thus
+	// e.g. Python's multiprocessing locks) live in /dev/shm; every standard
+	// Debian build environment provides it as a world-writable sticky tmpfs.
+	shmPath := devPath + "/shm"
+	c.Mkdir(shmPath, 01777)
+	if err := c.Mount("tmpfs", shmPath, "tmpfs", syscall.MS_NOSUID|syscall.MS_NODEV, "mode=1777"); err != nil {
+		return fmt.Errorf("mount /dev/shm tmpfs: %w", err)
+	}
+
 	if err := c.Symlink("/proc/self/fd/0", devPath+"/stdin"); err != nil {
 		return fmt.Errorf("symlink dev/stdin: %w", err)
 	}
