@@ -150,6 +150,14 @@ func runMergeWithAutoResolve(ctx context.Context, l *log.Logger, store *objstore
 		return fmt.Errorf("git merge: %w", err)
 	}
 
+	// A non-zero exit does not necessarily mean conflicts: git also refuses to
+	// start a merge at all (most commonly because uncommitted local changes
+	// would be overwritten). In that case no merge is in progress, nothing was
+	// changed, and conflict auto-resolution must not run.
+	if !mergeInProgress(outputDir) {
+		return fmt.Errorf("git merge of %s did not start (see git output above; typically uncommitted changes the merge would overwrite): commit or stash them, then re-run the import (import commit %s is kept and can also be merged manually)", result.Name, result.CommitHash)
+	}
+
 	// The merge stopped with conflicts. Attempt an auto-resolution if this
 	// package's pkg_type defines one; if it does not, the conflict stands exactly
 	// as it does today.
@@ -187,6 +195,13 @@ func runMergeWithAutoResolve(ctx context.Context, l *log.Logger, store *objstore
 	}
 	l.Info("auto-resolved merge conflicts for %s and committed the merge", result.Name)
 	return nil
+}
+
+// mergeInProgress reports whether the repository at dir has a merge underway
+// (MERGE_HEAD exists), i.e. a merge started and stopped on conflicts rather
+// than being refused before it began.
+func mergeInProgress(dir string) bool {
+	return exec.Command("git", "-C", dir, "rev-parse", "-q", "--verify", "MERGE_HEAD").Run() == nil
 }
 
 // printGitStatus returns the short-format working-tree status, for surfacing
