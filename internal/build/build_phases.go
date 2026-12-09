@@ -63,7 +63,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 		stack.Close()
 		return nil, nil, fmt.Errorf("mktempdir: %w", err)
 	}
-	if err := mountNS.Mount("tmpfs", workPath, "tmpfs", 0, "size=4g"); err != nil {
+	if err := mountNS.Mount("tmpfs", workPath, "tmpfs", 0, "size=8g"); err != nil {
 		stack.Close()
 		return nil, nil, fmt.Errorf("mount tmpfs on %s: %w", workPath, err)
 	}
