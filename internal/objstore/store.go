@@ -70,6 +70,23 @@ func NewRegistry(ref string, insecure bool) (*Store, error) {
 	return &Store{Blobs: &remoteBlobs{reg: reg}, Map: &remoteMap{reg: reg}}, nil
 }
 
+// Prober is implemented by stores whose existence check can fail for reasons
+// other than absence, i.e. the registry. Probe returns (false, nil) only for a
+// genuine miss, and an error, rather than a silent false, when the store could
+// not answer.
+type Prober interface {
+	Probe(h Hash) (bool, error)
+}
+
+// Probe reports whether h is present in s, surfacing failures to answer when s
+// can report them (see Prober) and falling back to Has otherwise.
+func Probe(s interface{ Has(Hash) bool }, h Hash) (bool, error) {
+	if p, ok := s.(Prober); ok {
+		return p.Probe(h)
+	}
+	return s.Has(h), nil
+}
+
 // NewPullThrough composes a near store and a far store into a pull-through
 // cache: reads miss in near fall through to far and are written back into near,
 // so the next read is a near hit; writes and maintenance act on near only. It

@@ -2,8 +2,10 @@ package objstore
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -13,6 +15,7 @@ import (
 type fakeRemoteBlobs struct {
 	blobs     map[string][]byte
 	pullCount *int
+	openErr   error // if set, every Open fails with this (a registry that cannot answer)
 }
 
 func (f *fakeRemoteBlobs) Has(h Hash) bool {
@@ -21,6 +24,9 @@ func (f *fakeRemoteBlobs) Has(h Hash) bool {
 }
 
 func (f *fakeRemoteBlobs) Open(h Hash) (io.ReadCloser, error) {
+	if f.openErr != nil {
+		return nil, f.openErr
+	}
 	b, ok := f.blobs[h.String()]
 	if !ok {
 		return nil, os.ErrNotExist
@@ -265,5 +271,35 @@ func TestStore_Map_RemoteErrorPropagates(t *testing.T) {
 	s, _ := storeWithRemote(t, fr)
 	if _, err := s.Map.Get(id); err == nil {
 		t.Error("Map.Get should propagate a remote error")
+	}
+}
+
+// A remote that fails to answer (throttled, 5xx) must surface its error from
+// Open and Path, not the canonical not-found a genuine miss reports: otherwise a
+// rate-limited pull is indistinguishable from an absent blob.
+func TestStore_Blobs_RemoteErrorPropagates(t *testing.T) {
+	fr := newFakeRemote()
+	h := fr.put([]byte("present but unreachable"))
+	fr.blobs.openErr = errors.New("GET blob: HTTP 429")
+	s, local := storeWithRemote(t, fr)
+
+	if _, err := s.Blobs.Open(h); err == nil || !errors.Is(err, fr.blobs.openErr) {
+		t.Errorf("Open error = %v, want it to wrap the remote error", err)
+	}
+	if _, err := s.Blobs.Path(h); err == nil || !errors.Is(err, fr.blobs.openErr) {
+		t.Errorf("Path error = %v, want it to wrap the remote error", err)
+	}
+	if local.Blobs.Has(h) {
+		t.Error("a failed pull must not materialize anything")
+	}
+}
+
+// A genuine remote miss stays a plain not-found, not an error about the remote.
+func TestStore_Blobs_RemoteMissIsNotFound(t *testing.T) {
+	s, _ := storeWithRemote(t, newFakeRemote())
+	absent := MustHash("abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd")
+	_, err := s.Blobs.Open(absent)
+	if err == nil || strings.Contains(err.Error(), "from remote") {
+		t.Errorf("Open(absent) error = %v, want the local not-found", err)
 	}
 }

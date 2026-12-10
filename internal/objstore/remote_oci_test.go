@@ -534,3 +534,73 @@ func TestOCI_AnonymousAuthRefused(t *testing.T) {
 		t.Error("expected a private repo with no anonymous token to surface an error")
 	}
 }
+
+// newStatusRegistry starts a registry that answers every request with status.
+func newStatusRegistry(t *testing.T, status int) *ociRegistry {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(srv.Close)
+	reg, err := parseRegistry(srv.URL+"/glbx-test", false)
+	if err != nil {
+		t.Fatalf("parseRegistry: %v", err)
+	}
+	return reg
+}
+
+// Probe tells a genuine miss (404 -> false, nil) from a registry that could not
+// answer (429/5xx -> an error carrying the status). Has collapses both to false.
+func TestOCI_ProbeDistinguishesMissFromFailure(t *testing.T) {
+	h := MustHash("cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")
+
+	miss := newStatusRegistry(t, http.StatusNotFound)
+	for name, p := range map[string]Prober{"blobs": &remoteBlobs{reg: miss}, "map": &remoteMap{reg: miss}} {
+		if ok, err := p.Probe(h); ok || err != nil {
+			t.Errorf("%s: Probe on 404 = (%v, %v), want (false, nil)", name, ok, err)
+		}
+	}
+
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		reg := newStatusRegistry(t, status)
+		for name, p := range map[string]Prober{"blobs": &remoteBlobs{reg: reg}, "map": &remoteMap{reg: reg}} {
+			ok, err := p.Probe(h)
+			if ok || err == nil || !strings.Contains(err.Error(), "HTTP "+itoa(status)) {
+				t.Errorf("%s: Probe on %d = (%v, %v), want an error naming the status", name, status, ok, err)
+			}
+		}
+	}
+}
+
+// End to end through a real registry client: a throttled pull surfaces the
+// registry status from the pull-through store instead of "blob ... not found".
+func TestOCI_PullThroughSurfacesRegistryFailure(t *testing.T) {
+	reg := newStatusRegistry(t, http.StatusTooManyRequests)
+	local, err := NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pt := NewPullThrough(local, &Store{Blobs: &remoteBlobs{reg: reg}, Map: &remoteMap{reg: reg}})
+	h := MustHash("efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef")
+	if _, err := pt.Blobs.Path(h); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+		t.Errorf("Path on throttled registry: %v, want an error naming HTTP 429", err)
+	}
+	if _, err := pt.Map.Get(h); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+		t.Errorf("Map.Get on throttled registry: %v, want an error naming HTTP 429", err)
+	}
+}
+
+// Probe falls back to Has for stores that cannot fail to answer (local).
+func TestProbe_FallsBackToHas(t *testing.T) {
+	s, err := NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.Blobs.Store(strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Probe(s.Blobs, h); !ok || err != nil {
+		t.Errorf("Probe(local present) = (%v, %v)", ok, err)
+	}
+}

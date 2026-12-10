@@ -539,9 +539,18 @@ type remoteBlobs struct {
 	reg *ociRegistry
 }
 
+// Has reports presence, treating any failure to answer as absent. Callers that
+// must tell a miss from a registry failure use Probe.
 func (b *remoteBlobs) Has(h Hash) bool {
-	ok, err := b.reg.tagExists(blobTag(h))
+	ok, err := b.Probe(h)
 	return err == nil && ok
+}
+
+// Probe reports whether the blob is on the registry. (false, nil) is a genuine
+// miss (404); any other answer (throttling, 5xx, auth, transport) is an error
+// carrying the registry's status.
+func (b *remoteBlobs) Probe(h Hash) (bool, error) {
+	return b.reg.tagExists(blobTag(h))
 }
 
 // Open resolves blob-<hash> to its one-layer manifest, reads the single layer's
@@ -557,7 +566,8 @@ func (b *remoteBlobs) Open(h Hash) (io.ReadCloser, error) {
 		return nil, err
 	}
 	if !layer.Equal(h) {
-		return nil, fmt.Errorf("blob %s: manifest names a different layer %s", h, layer)
+		// A miss by contract, not a failure: the tag does not hold this blob.
+		return nil, fmt.Errorf("blob %s: manifest names a different layer %s: %w", h, layer, os.ErrNotExist)
 	}
 	return b.reg.getBlob(layer)
 }
@@ -576,9 +586,18 @@ type remoteMap struct {
 	reg *ociRegistry
 }
 
+// Has reports presence, treating any failure to answer as absent. Callers that
+// must tell a miss from a registry failure use Probe.
 func (m *remoteMap) Has(key Hash) bool {
-	ok, err := m.reg.tagExists(mapTag(key))
+	ok, err := m.Probe(key)
 	return err == nil && ok
+}
+
+// Probe reports whether the identity has a map entry on the registry. (false,
+// nil) is a genuine miss (404); any other answer (throttling, 5xx, auth,
+// transport) is an error carrying the registry's status.
+func (m *remoteMap) Probe(key Hash) (bool, error) {
+	return m.reg.tagExists(mapTag(key))
 }
 
 func (m *remoteMap) Get(key Hash) (Hash, error) {

@@ -15,21 +15,30 @@ type pullThroughBlobs struct {
 	remote BlobStore
 }
 
-// ensure materializes h locally if absent, pulling it from the remote. It is
-// best-effort: a remote miss or a digest mismatch leaves the local layer as-is,
-// and the subsequent local read reports the canonical not-found. A mismatched
+// ensure materializes h locally if absent, pulling it from the remote. A remote
+// miss (the far store reports the blob does not exist, e.g. a registry 404) is
+// not an error: the local layer stays as-is and the subsequent local read
+// reports the canonical not-found. Any other remote failure (throttling, a 5xx,
+// auth, transport, a read cut short) is returned, so a registry that failed to
+// answer is never mistaken for one that does not have the blob. A mismatched
 // pull is stored under its actual hash (never the requested one) and left for
-// garbage collection.
-func (p *pullThroughBlobs) ensure(h Hash) {
+// garbage collection; the local read then reports the requested hash missing.
+func (p *pullThroughBlobs) ensure(h Hash) error {
 	if p.local.Has(h) {
-		return
+		return nil
 	}
 	rc, err := p.remote.Open(h)
 	if err != nil {
-		return
+		if isNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("pull blob %s from remote: %w", h, err)
 	}
 	defer rc.Close()
-	_, _ = p.local.Store(rc)
+	if _, err := p.local.Store(rc); err != nil {
+		return fmt.Errorf("pull blob %s from remote: %w", h, err)
+	}
+	return nil
 }
 
 // Has reports existence without materializing: a blob present locally or on the
@@ -41,12 +50,16 @@ func (p *pullThroughBlobs) Has(h Hash) bool {
 }
 
 func (p *pullThroughBlobs) Open(h Hash) (io.ReadCloser, error) {
-	p.ensure(h)
+	if err := p.ensure(h); err != nil {
+		return nil, err
+	}
 	return p.local.Open(h)
 }
 
 func (p *pullThroughBlobs) Path(h Hash) (string, error) {
-	p.ensure(h)
+	if err := p.ensure(h); err != nil {
+		return "", err
+	}
 	return p.local.Path(h)
 }
 

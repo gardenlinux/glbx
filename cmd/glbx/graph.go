@@ -172,7 +172,14 @@ func checkBuiltStatus(g *artifact.Graph) (map[string]bool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("identity for %s: %w", key, err)
 		}
-		status[key] = registry.Map.Has(identity)
+		// Probe, not Has: a registry that fails to answer (throttling, 5xx)
+		// must fail the check loudly, not report the node unbuilt and
+		// trigger a silent rebuild.
+		built, err := objstore.Probe(registry.Map, identity)
+		if err != nil {
+			return nil, fmt.Errorf("check built %s: %w", key, err)
+		}
+		status[key] = built
 	}
 	return status, nil
 }
