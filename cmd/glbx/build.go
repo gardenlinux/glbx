@@ -1,11 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"math"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 
 	"github.com/gardenlinux/glbx/internal/artifact"
@@ -40,6 +42,7 @@ func cmdBuild(args []string) error {
 	target := fs.String("target", "", "build only the node with this Key (e.g. rootfs:base:amd64 or image:base-ext4:amd64); other nodes must resolve from cache")
 	noRecurse := fs.Bool("no-recurse", false, "require every non-target node to resolve from cache; a miss is a hard error")
 	stream := fs.Bool("stream", false, "forward the target's logs live to the console instead of the task UI (requires --target and --no-recurse)")
+	resultPath := fs.String("result", "", "with --target, write the target's machine-readable outcome (state, identity, manifest, log blob) as JSON to this file")
 	// --check-reproducible and --view-logs are modes dispatched above, before this
 	// flagset parses; they are registered here only so `build --help` lists them.
 	fs.Bool("check-reproducible", false, "rebuild already-built targets and check each reproduces its cached output; writes a JSON report to --report (honors --target, --jobs)")
@@ -164,6 +167,9 @@ func cmdBuild(args []string) error {
 	if *stream && (*target == "" || !*noRecurse) {
 		return fmt.Errorf("--stream requires --target and --no-recurse")
 	}
+	if *resultPath != "" && *target == "" {
+		return fmt.Errorf("--result requires --target")
+	}
 
 	engine := artifact.NewEngine(graphResult.Graph, store, *jobs)
 	if *target != "" {
@@ -190,6 +196,11 @@ func cmdBuild(args []string) error {
 		}
 		if targetResult == nil {
 			return fmt.Errorf("target %s produced no result", *target)
+		}
+		if *resultPath != "" {
+			if err := writeBuildResult(*resultPath, store, engine, targetResult); err != nil {
+				return fmt.Errorf("write result: %w", err)
+			}
 		}
 		if targetResult.Err != nil {
 			return fmt.Errorf("%s: %w", *target, targetResult.Err)
@@ -462,5 +473,77 @@ func showLogOverview(tracker *taskui.TaskTracker) error {
 	<-sig
 
 	overview.Hide()
+	return nil
+}
+
+// buildResultJSON is the machine-readable outcome of a single-target build
+// (`build --target K --result FILE`). State is "success" (built now), "cached"
+// (already built, nothing ran) or "failed". Manifest is the output manifest of a
+// successful or cached build. Log is the hash of the build-log blob recorded
+// for this attempt (also for a failure); it is omitted when none was stored.
+type buildResultJSON struct {
+	Key      string `json:"key"`
+	Identity string `json:"identity,omitempty"`
+	State    string `json:"state"`
+	Manifest string `json:"manifest,omitempty"`
+	Log      string `json:"log,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
+func writeBuildResult(path string, store *objstore.Store, engine *artifact.Engine, r *artifact.BuildResult) error {
+	key := r.Artifact.Key()
+	res := buildResultJSON{Key: key}
+	if id, err := r.Artifact.Identity(); err == nil {
+		res.Identity = id.String()
+	}
+	switch {
+	case r.Err != nil:
+		res.State = "failed"
+		res.Error = r.Err.Error()
+	case r.Cached:
+		res.State = "cached"
+	default:
+		res.State = "success"
+	}
+	if r.Err == nil {
+		if m, _, err := r.Artifact.OutputRefs(store); err == nil {
+			res.Manifest = m.String()
+		}
+	}
+	if rec := engine.LastRun(); rec != nil {
+		for _, n := range rec.Nodes {
+			if n.Key == key && !n.Log.IsZero() {
+				res.Log = n.Log.String()
+			}
+		}
+	}
+	data, err := json.MarshalIndent(res, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, append(data, '\n'))
+}
+
+// writeFileAtomic writes data to path via a temp file in the same directory and
+// a rename, so a reader never observes a partial file.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".glbx-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return err
+	}
 	return nil
 }
