@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/gardenlinux/glbx/internal/artifact"
 	"github.com/gardenlinux/glbx/internal/build"
@@ -23,12 +25,14 @@ func cmdGraph(args []string) error {
 	format := fs.String("format", "mermaid", "output format: mermaid or json")
 	checkBuilt := fs.Bool("check-built", false, "with --format=json, add a per-node built map (true = the node's identity is present in $GLBX_REGISTRY)")
 	gantt := fs.String("gantt", "", "render a mermaid gantt chart of the build run with this id (skips graph build)")
+	inputs := fs.String("inputs", "", "print the exact set of object-store blobs a no-recurse build of the node with this Key reads, as JSON; \"-\" reads one Key per stdin line and answers each with one JSON line (every dependency must already be built)")
 	fs.Parse(args)
 
 	if *gantt != "" {
 		return cmdGraphGantt(*cacheDir, *gantt, *outputFile)
 	}
 
+	var err error
 	if *format != "mermaid" && *format != "json" {
 		return fmt.Errorf("unknown format %q (want mermaid or json)", *format)
 	}
@@ -40,7 +44,15 @@ func cmdGraph(args []string) error {
 	if storeDir == "" {
 		storeDir = objstore.DefaultRoot()
 	}
-	store, err := objstore.NewLocal(storeDir)
+	// The graph itself needs only the local store. Resolving input sets reads
+	// dependency manifests, which on a cold cache live only on the registry, so
+	// --inputs composes the pull-through store like build does.
+	var store *objstore.Store
+	if *inputs != "" {
+		store, err = openStore(*cacheDir)
+	} else {
+		store, err = objstore.NewLocal(storeDir)
+	}
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
@@ -64,6 +76,10 @@ func cmdGraph(args []string) error {
 		return fmt.Errorf("build graph: %w", err)
 	}
 
+	if *inputs != "" {
+		return printInputBlobs(graphResult, store, *inputs)
+	}
+
 	var content string
 	if *format == "json" {
 		var builtStatus map[string]bool
@@ -73,7 +89,7 @@ func cmdGraph(args []string) error {
 				return err
 			}
 		}
-		content, err = graphJSON(graphResult.Graph, builtStatus)
+		content, err = graphJSON(graphResult.Graph, *arch, builtStatus)
 		if err != nil {
 			return err
 		}
@@ -104,7 +120,8 @@ func cmdGraph(args []string) error {
 // changes, not on every source edit. Each node carries its Key (the unique build
 // handle, used by edges and BuiltStatus), its ShortName (a display label) and its
 // GroupKey (a coarser label grouping related nodes, e.g. all binaries of a source
-// package — used for human-facing collation such as CI job names).
+// package — used for human-facing collation such as CI job names) and its Arch
+// (the target architecture the node builds for).
 // BuiltStatus is populated only by --check-built and is omitted otherwise,
 // keeping the plain export stable.
 type graphExport struct {
@@ -117,6 +134,7 @@ type graphExportNode struct {
 	Key       string `json:"key"`
 	ShortName string `json:"shortName"`
 	GroupKey  string `json:"groupKey"`
+	Arch      string `json:"arch"`
 }
 
 type graphExportEdge struct {
@@ -127,11 +145,11 @@ type graphExportEdge struct {
 // graphJSON renders the graph as deterministic, machine-readable JSON with a
 // trailing newline. builtStatus, when non-nil, is attached as the per-node
 // built map keyed by node Key.
-func graphJSON(g *artifact.Graph, builtStatus map[string]bool) (string, error) {
+func graphJSON(g *artifact.Graph, arch string, builtStatus map[string]bool) (string, error) {
 	order := g.StableTopologicalOrder()
 	nodes := make([]graphExportNode, len(order))
 	for i, a := range order {
-		nodes[i] = graphExportNode{Key: a.Key(), ShortName: a.ShortName(), GroupKey: a.GroupKey()}
+		nodes[i] = graphExportNode{Key: a.Key(), ShortName: a.ShortName(), GroupKey: a.GroupKey(), Arch: arch}
 	}
 	edges := g.Edges()
 	exp := graphExport{Nodes: nodes, Edges: make([]graphExportEdge, len(edges)), BuiltStatus: builtStatus}
@@ -213,4 +231,52 @@ func cmdGraphGantt(cacheDir, runID, outputFile string) error {
 	}
 
 	return nil
+}
+
+// inputBlobsJSON is one answer of `graph --inputs`: the node Key and either its
+// sorted input blob hashes or the error that prevented resolving them.
+type inputBlobsJSON struct {
+	Key   string   `json:"key"`
+	Blobs []string `json:"blobs"`
+	Error string   `json:"error,omitempty"`
+}
+
+// printInputBlobs answers `graph --inputs`. With a Key it prints that node's
+// input set as one JSON object and fails if it cannot be resolved. With "-" it
+// serves a stream: one Key per stdin line, one JSON line per Key on stdout
+// (flushed immediately), resolution errors reported in-band, until EOF. The
+// stream form lets a long-lived caller reuse one graph construction.
+func printInputBlobs(gr *build.GraphResult, store *objstore.Store, keyArg string) error {
+	answer := func(key string) inputBlobsJSON {
+		res := inputBlobsJSON{Key: key, Blobs: []string{}}
+		blobs, err := gr.InputBlobs(store, key)
+		if err != nil {
+			res.Error = err.Error()
+			return res
+		}
+		for _, h := range blobs {
+			res.Blobs = append(res.Blobs, h.String())
+		}
+		return res
+	}
+	enc := json.NewEncoder(os.Stdout)
+	if keyArg != "-" {
+		res := answer(keyArg)
+		if res.Error != "" {
+			return fmt.Errorf("inputs of %s: %s", keyArg, res.Error)
+		}
+		return enc.Encode(res)
+	}
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		key := strings.TrimSpace(scanner.Text())
+		if key == "" {
+			continue
+		}
+		if err := enc.Encode(answer(key)); err != nil {
+			return err
+		}
+	}
+	return scanner.Err()
 }

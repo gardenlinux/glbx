@@ -43,7 +43,15 @@ type Engine struct {
 	// RunWithUI and stay nil in the plain Run path, where engine lines drop.
 	engineLog  *log.BufferTarget
 	engineLogr *log.Logger
+
+	// lastRun is the run record RunWithUI stored, nil before a run or when
+	// recording failed. It lets a caller report the per-node log blobs of the
+	// run it just drove without re-reading the store.
+	lastRun *RunRecord
 }
+
+// LastRun returns the run record the most recent RunWithUI stored, or nil.
+func (e *Engine) LastRun() *RunRecord { return e.lastRun }
 
 func NewEngine(g *Graph, store *objstore.Store, workers int) *Engine {
 	if workers <= 0 {
@@ -287,7 +295,11 @@ func (e *Engine) storeRun(runID string, tracker *taskui.TaskTracker) error {
 		}
 		rec.Nodes = append(rec.Nodes, rn)
 	}
-	return storeRunRecord(e.store, rec)
+	if err := storeRunRecord(e.store, rec); err != nil {
+		return err
+	}
+	e.lastRun = rec
+	return nil
 }
 
 // run is the shared scheduling loop. It builds the graph (idempotent), spins

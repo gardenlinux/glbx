@@ -80,6 +80,8 @@ func cmdPublish(args []string) error {
 	aliasesTo := fs.String("aliases-to", "", "publish blobs only and write the map aliases as a JSON array to this file instead of setting them on the registry")
 	aliasesFrom := fs.String("aliases-from", "", "publish only the map aliases read from this JSON file (set by an earlier --aliases-to run); no blobs")
 	jobs := fs.Int("jobs", 0, "max concurrent registry round-trips (0 = default)")
+	var blobArgs repeatedFlag
+	fs.Var(&blobArgs, "blob", "publish only the local blob with this hash (64-char hex; repeatable), e.g. a build log; no alias, no SBOM; a blob absent locally is an error")
 	fs.Parse(args)
 
 	if *aliasesTo != "" && *aliasesFrom != "" {
@@ -159,8 +161,36 @@ func cmdPublish(args []string) error {
 		}, nil
 	}
 
+	fromBlobs := func(hexes []string) (publishPlan, error) {
+		var plan publishPlan
+		for _, hex := range hexes {
+			h, err := objstore.NewHash(hex)
+			if err != nil {
+				return publishPlan{}, fmt.Errorf("--blob: %w", err)
+			}
+			if !store.Blobs.Has(h) {
+				return publishPlan{}, fmt.Errorf("--blob %s: not in the local store", h)
+			}
+			plan.blobs = append(plan.blobs, h)
+		}
+		plan.blobs = dedupHashes(plan.blobs)
+		return plan, nil
+	}
+
+	modes := 0
+	for _, set := range []bool{*aliasesFrom != "", *manifestHex != "", len(blobArgs) > 0, *target != ""} {
+		if set {
+			modes++
+		}
+	}
+	if modes > 1 {
+		return fmt.Errorf("--aliases-from, --manifest, --blob and --target are mutually exclusive")
+	}
+
 	var plan publishPlan
 	switch {
+	case len(blobArgs) > 0:
+		plan, err = fromBlobs(blobArgs)
 	case *aliasesFrom != "":
 		plan, err = fromAliases(*aliasesFrom)
 	case *manifestHex != "":
