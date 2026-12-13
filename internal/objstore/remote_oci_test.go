@@ -2,11 +2,13 @@ package objstore
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -602,5 +604,45 @@ func TestProbe_FallsBackToHas(t *testing.T) {
 	}
 	if ok, err := Probe(s.Blobs, h); !ok || err != nil {
 		t.Errorf("Probe(local present) = (%v, %v)", ok, err)
+	}
+}
+
+// The shared empty config is checked (and pushed) once per client, not once
+// per published blob.
+func TestPublish_EmptyConfigOncePerClient(t *testing.T) {
+	fake := newFakeOCIRegistry()
+	var configRequests atomic.Int32
+	cfg := ociEmptyConfig.Digest
+	mux := http.NewServeMux()
+	mux.Handle("/v2/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/blobs/"+cfg) {
+			configRequests.Add(1)
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	mux.HandleFunc("/upload/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("digest") == cfg {
+			configRequests.Add(1)
+		}
+		fake.uploadHandler(w, r)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	reg, err := parseRegistry(srv.URL+"/glbx-test", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		data := []byte(fmt.Sprintf("blob %d", i))
+		if err := reg.publishBlob(HashBytes(data), data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One HEAD (absent) plus one PUT of the config, then nothing more.
+	if got := configRequests.Load(); got != 2 {
+		t.Errorf("empty-config requests = %d, want 2 (one HEAD, one upload)", got)
+	}
+	if _, ok := fake.blobs[cfg]; !ok {
+		t.Errorf("empty config not on the registry")
 	}
 }
