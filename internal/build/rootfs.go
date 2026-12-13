@@ -61,17 +61,18 @@ type RootfsConfig struct {
 // rootfs-<label>.yml from BaseDir and resolves src:pkg entries to binary
 // package artifacts via the PackageSet.
 func NewRootfs(cfg RootfsConfig) (*Rootfs, error) {
-	entries := buildcfg.LoadRootfsLabel(cfg.BaseDir, cfg.Label)
+	// Entries are already resolved for cfg.Arch: architecture-qualified ones
+	// that do not apply are gone and the qualifiers are stripped.
+	entries, err := buildcfg.LoadRootfsLabel(cfg.BaseDir, cfg.Label, cfg.Arch)
+	if err != nil {
+		return nil, err
+	}
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("no rootfs-%s.yml found (or empty) in %s", cfg.Label, cfg.BaseDir)
 	}
 
 	var deps []*debianBinaryPkg
 	for _, spec := range entries {
-		// Substitute the %ARCH% placeholder (e.g. in the kernel's
-		// linux-image-...-cloud-%ARCH% ref) with the target architecture so a
-		// single rootfs config resolves on every arch.
-		spec = buildcfg.SubstArch(spec, cfg.Arch)
 		parts := strings.SplitN(spec, ":", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 			return nil, fmt.Errorf("rootfs-%s.yml: %q must be in src:pkg format", cfg.Label, spec)

@@ -1,6 +1,7 @@
 package build
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -174,6 +175,12 @@ func BuildGraph(cfg GraphConfig) (*GraphResult, error) {
 			BaseDir:  cfg.ConfDir,
 			StubPath: cfg.StubPath,
 		})
+		if errors.Is(err, buildcfg.ErrRootfsNotForArch) {
+			// Every entry is qualified for other architectures: the variant does
+			// not exist on this one. An image naming it fails below with the
+			// usual "no rootfs variant" error.
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("create rootfs artifact: %w", err)
 		}
@@ -221,6 +228,9 @@ func buildImages(cfg GraphConfig, ts *ToolingSet, rootfsByLabel map[string]*Root
 		}
 		typeDir := filepath.Join(cfg.ConfDir, "images.d", spec.Type)
 		conf, err := buildcfg.LoadImageTypeConf(typeDir)
+		if err == nil {
+			conf, err = conf.ForArch(cfg.Arch)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("images.yml: image %q type %q: %w", spec.Name, spec.Type, err)
 		}
