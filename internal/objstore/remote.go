@@ -1,6 +1,7 @@
 package objstore
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -137,7 +138,8 @@ func closureManifest(layers []SBOMClosureLayer) manifest {
 
 // ociRegistry is a client for one repository on an OCI registry. It speaks the
 // handful of distribution-spec routes the store needs: blob existence, blob
-// pull and push, and manifest get and put by tag.
+// pull and push, and manifest get and put by tag. Every request goes through
+// do, which retries the failures that are worth retrying (see retry.go).
 type ociRegistry struct {
 	base   *url.URL // scheme://host/v2/<repo>
 	client *http.Client
@@ -151,8 +153,16 @@ type ociRegistry struct {
 	user string
 	pass string
 
-	mu     sync.Mutex
-	bearer string // cached bearer token, redeemed lazily on the first challenge
+	// policy, sleep, now and jitter drive retries; tests replace them with a
+	// fast policy and a fake clock.
+	policy retryPolicy
+	sleep  func(time.Duration)
+	now    func() time.Time
+	jitter func() float64
+
+	mu            sync.Mutex
+	bearer        string    // cached bearer token, redeemed lazily on the first challenge
+	cooldownUntil time.Time // no request is sent before this (set by throttling)
 
 	// configMu serialises the one-time check that the shared empty config blob
 	// is on the registry; configPushed records that it is.
@@ -189,6 +199,10 @@ func parseRegistry(ref string, insecure bool) (*ociRegistry, error) {
 		client: &http.Client{Timeout: 10 * time.Minute},
 		user:   os.Getenv("GLBX_REGISTRY_USER"),
 		pass:   os.Getenv("GLBX_REGISTRY_TOKEN"),
+		policy: defaultRetryPolicy,
+		sleep:  defaultSleep,
+		now:    defaultNow,
+		jitter: realJitter,
 	}, nil
 }
 
@@ -200,61 +214,96 @@ func (r *ociRegistry) urlf(suffix string) string {
 	return r.base.String() + suffix
 }
 
-// do issues an authenticated request, redeeming and caching a bearer token on a
-// 401 Bearer challenge and retrying once. body, when non-nil, is the request
-// payload: it is passed explicitly so the request can be rebuilt for the retry
-// (an http.Request body is single-use). headers set on the first request are
-// reapplied to the retry. A 401 that carries no Bearer challenge is returned
-// unchanged, so a non-Bearer registry behaves exactly as before.
-func (r *ociRegistry) do(method, url string, body []byte, headers map[string]string) (*http.Response, error) {
-	send := func() (*http.Response, error) {
-		var rdr io.Reader
-		if body != nil {
-			rdr = strings.NewReader(string(body))
-		}
-		req, err := http.NewRequest(method, url, rdr)
-		if err != nil {
-			return nil, err
-		}
-		if body != nil {
-			req.ContentLength = int64(len(body))
-		}
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		r.mu.Lock()
-		tok := r.bearer
-		r.mu.Unlock()
-		if tok != "" {
-			req.Header.Set("Authorization", "Bearer "+tok)
-		}
-		return r.client.Do(req)
-	}
+// reply is a final response of do, with how many attempts it took.
+type reply struct {
+	*http.Response
+	attempts int
+	elapsed  time.Duration
+}
 
-	resp, err := send()
+// send issues one request with the cached bearer token, if any. body, when
+// non-nil, is the request payload: it is passed explicitly so the request can
+// be rebuilt for a retry (an http.Request body is single-use).
+func (r *ociRegistry) send(method, url string, body []byte, headers map[string]string) (*http.Response, error) {
+	var rdr io.Reader
+	if body != nil {
+		rdr = bytes.NewReader(body)
+	}
+	req, err := http.NewRequest(method, url, rdr)
 	if err != nil {
 		return nil, err
 	}
-	// Redeem a token against a Bearer challenge and retry once. Redemption is
-	// attempted for every 401 carrying a realm — anonymously when no credentials
-	// are configured (a public pull), with basic auth otherwise. A challenge
-	// without a realm, or a second 401 after the retry, surfaces to the caller.
-	if resp.StatusCode == http.StatusUnauthorized {
-		challenge := resp.Header.Get("WWW-Authenticate")
-		resp.Body.Close()
-		if err := r.authenticate(challenge); err != nil {
-			return nil, err
-		}
-		return send()
+	if body != nil {
+		req.ContentLength = int64(len(body))
 	}
-	return resp, nil
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	r.mu.Lock()
+	tok := r.bearer
+	r.mu.Unlock()
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	return r.client.Do(req)
+}
+
+// do issues an authenticated request for operation op (which names it in logs
+// and errors) and retries it while the registry answers "try again later".
+//
+// A 401 redeems and caches a bearer token from its Bearer challenge and repeats
+// the request once; a second 401 is returned. A retryable status (429, 503,
+// 408, 502, 504, 500) or transport failure is retried with backoff until its
+// class's budget is spent; the final response is then returned as is (its
+// body buffered), so the caller reports the status. Any other response is
+// returned at once. A transport failure that is not retried, or still fails
+// when the budget is spent, is returned as a *RegistryError.
+func (r *ociRegistry) do(op, method, url string, body []byte, headers map[string]string) (*reply, error) {
+	s := r.newRetryState(op)
+	reauthed := false
+	for {
+		r.waitCooldown()
+		s.attempts++
+		resp, err := r.send(method, url, body, headers)
+		if err != nil {
+			if s.next(classifyErr(err, false), nil, err.Error()) {
+				continue
+			}
+			return nil, &RegistryError{Op: op, Err: err, Attempts: s.attempts, Elapsed: r.now().Sub(s.start)}
+		}
+		// Redeem a token against a Bearer challenge and retry once. Redemption is
+		// attempted for every 401 — anonymously when no credentials are
+		// configured (a public pull), with basic auth otherwise. A challenge
+		// without a realm, or a second 401 after the retry, surfaces to the
+		// caller. The token may also have expired mid-run, which this renews.
+		if resp.StatusCode == http.StatusUnauthorized && !reauthed {
+			challenge := resp.Header.Get("WWW-Authenticate")
+			drain(resp)
+			if err := r.authenticate(challenge); err != nil {
+				return nil, err
+			}
+			reauthed = true
+			continue
+		}
+		if c := classifyStatus(resp.StatusCode); c != noRetry {
+			// Keep the error document so a final failure can report it.
+			data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+			resp.Body.Close()
+			resp.Body = io.NopCloser(bytes.NewReader(data))
+			if s.next(c, resp, fmt.Sprintf("HTTP %d", resp.StatusCode)) {
+				continue
+			}
+		}
+		return &reply{Response: resp, attempts: s.attempts, elapsed: r.now().Sub(s.start)}, nil
+	}
 }
 
 // authenticate redeems a bearer token from the realm named in a Bearer
 // WWW-Authenticate challenge and caches it. When credentials are configured the
 // token endpoint is hit with them as HTTP basic auth; with none it is requested
 // anonymously, which a public registry answers with a pull-scoped token. The
-// challenge looks like:
+// token request is retried like any registry request; a refusal (401/403 for
+// wrong credentials) is not. The challenge looks like:
 //
 //	Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:owner/repo:pull,push"
 func (r *ociRegistry) authenticate(challenge string) error {
@@ -277,22 +326,35 @@ func (r *ociRegistry) authenticate(challenge string) error {
 	}
 	u.RawQuery = q.Encode()
 
-	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
-	if err != nil {
-		return err
-	}
-	if r.pass != "" {
-		req.SetBasicAuth(r.user, r.pass)
-	}
-
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("registry auth: %w", err)
+	s := r.newRetryState("registry auth")
+	var resp *http.Response
+	for {
+		r.waitCooldown()
+		s.attempts++
+		req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+		if err != nil {
+			return err
+		}
+		if r.pass != "" {
+			req.SetBasicAuth(r.user, r.pass)
+		}
+		resp, err = r.client.Do(req)
+		if err != nil {
+			if s.next(classifyErr(err, false), nil, err.Error()) {
+				continue
+			}
+			return fmt.Errorf("registry auth: %w%s", err, s.summary())
+		}
+		if resp.StatusCode == http.StatusOK {
+			break
+		}
+		drain(resp)
+		if s.next(classifyStatus(resp.StatusCode), resp, fmt.Sprintf("token endpoint HTTP %d", resp.StatusCode)) {
+			continue
+		}
+		return fmt.Errorf("registry auth: token endpoint HTTP %d%s", resp.StatusCode, s.summary())
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("registry auth: token endpoint HTTP %d", resp.StatusCode)
-	}
 
 	var tok struct {
 		Token       string `json:"token"`
@@ -335,58 +397,155 @@ func parseChallenge(challenge string) map[string]string {
 
 // hasBlob reports whether a blob of the given digest is present on the registry.
 func (r *ociRegistry) hasBlob(h Hash) (bool, error) {
-	resp, err := r.do(http.MethodHead, r.urlf("/blobs/"+digestRef(h)), nil, nil)
+	op := "HEAD blob " + h.String()
+	resp, err := r.do(op, http.MethodHead, r.urlf("/blobs/"+digestRef(h)), nil, nil)
 	if err != nil {
 		return false, err
 	}
-	resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
+		resp.Body.Close()
 		return true, nil
 	case http.StatusNotFound:
+		resp.Body.Close()
 		return false, nil
 	default:
-		return false, fmt.Errorf("HEAD blob %s: HTTP %d", h, resp.StatusCode)
+		return false, r.statusError(op, resp)
 	}
 }
 
-// getBlob fetches a blob's bytes by digest.
+// getBlob streams a blob's bytes by digest. A connection that breaks while the
+// body is read is resumed from the byte where it stopped (see resumingBody), so
+// callers see one uninterrupted stream.
 func (r *ociRegistry) getBlob(h Hash) (io.ReadCloser, error) {
-	resp, err := r.do(http.MethodGet, r.urlf("/blobs/"+digestRef(h)), nil, nil)
+	body, err := r.openBlob(h, 0)
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode == http.StatusNotFound {
+	return &resumingBody{r: r, h: h, body: body, state: r.newRetryState("GET blob " + h.String())}, nil
+}
+
+// openBlob GETs a blob from byte offset on. A non-zero offset asks for a Range;
+// a registry (or its CDN) that ignores it and sends the whole blob is skipped
+// forward instead.
+func (r *ociRegistry) openBlob(h Hash, offset int64) (io.ReadCloser, error) {
+	op := "GET blob " + h.String()
+	var headers map[string]string
+	if offset > 0 {
+		headers = map[string]string{"Range": fmt.Sprintf("bytes=%d-", offset)}
+	}
+	resp, err := r.do(op, http.MethodGet, r.urlf("/blobs/"+digestRef(h)), nil, headers)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
 		resp.Body.Close()
 		return nil, fmt.Errorf("blob %s: %w", h, os.ErrNotExist)
+	case resp.StatusCode == http.StatusOK:
+		if offset > 0 {
+			if _, err := io.CopyN(io.Discard, resp.Body, offset); err != nil {
+				resp.Body.Close()
+				return nil, fmt.Errorf("%s: skipping to byte %d: %w", op, offset, err)
+			}
+		}
+		return resp.Body, nil
+	case resp.StatusCode == http.StatusPartialContent && offset > 0:
+		if cr := resp.Header.Get("Content-Range"); !strings.HasPrefix(cr, fmt.Sprintf("bytes %d-", offset)) {
+			resp.Body.Close()
+			return nil, fmt.Errorf("%s: resumed at byte %d but got Content-Range %q", op, offset, cr)
+		}
+		return resp.Body, nil
 	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		return nil, fmt.Errorf("GET blob %s: HTTP %d", h, resp.StatusCode)
-	}
-	return resp.Body, nil
+	return nil, r.statusError(op, resp)
 }
+
+// resumingBody is a blob body that survives a broken connection: when a read
+// fails with a retryable error it reopens the blob from the current offset
+// (within the transient retry budget) and carries on.
+type resumingBody struct {
+	r     *ociRegistry
+	h     Hash
+	body  io.ReadCloser
+	off   int64
+	state *retryState
+	err   error // sticky failure once resuming gave up
+}
+
+func (b *resumingBody) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
+	for {
+		n, err := b.body.Read(p)
+		b.off += int64(n)
+		if err == nil || err == io.EOF {
+			return n, err
+		}
+		what := fmt.Sprintf("reading at byte %d: %v", b.off, err)
+		if !b.state.next(classifyErr(err, true), nil, what) {
+			b.err = fmt.Errorf("GET blob %s: reading at byte %d: %w%s", b.h, b.off, err, b.state.summary())
+			return n, b.err
+		}
+		b.body.Close()
+		for {
+			b.state.attempts++
+			body, oerr := b.r.openBlob(b.h, b.off)
+			if oerr == nil {
+				b.body = body
+				break
+			}
+			if !b.state.next(classifyErr(oerr, true), nil, oerr.Error()) {
+				b.body = io.NopCloser(bytes.NewReader(nil))
+				b.err = oerr
+				return n, b.err
+			}
+		}
+		if n > 0 {
+			return n, nil
+		}
+	}
+}
+
+func (b *resumingBody) Close() error { return b.body.Close() }
 
 // putBlob uploads a blob monolithically: a POST opens an upload session, a PUT
 // with the digest query completes it. Uploading content already present is
-// harmless.
+// harmless. If the registry no longer knows the session when the PUT arrives
+// (404, e.g. it expired while the client waited out throttling), the upload is
+// started over with a new session, up to policy.uploadRestarts times.
 func (r *ociRegistry) putBlob(h Hash, data []byte) error {
-	resp, err := r.do(http.MethodPost, r.urlf("/blobs/uploads/"), nil, nil)
+	for restart := 0; ; restart++ {
+		lost, err := r.putBlobOnce(h, data)
+		if !lost || restart >= r.policy.uploadRestarts {
+			return err
+		}
+		if l := registryLogger.Load(); l != nil {
+			l.Warn("registry: %v; reopening the upload", err)
+		}
+	}
+}
+
+// putBlobOnce is one POST+PUT upload. lost reports a PUT answered 404: the
+// upload session is gone and a new one may succeed.
+func (r *ociRegistry) putBlobOnce(h Hash, data []byte) (lost bool, err error) {
+	op := "POST upload for " + h.String()
+	resp, err := r.do(op, http.MethodPost, r.urlf("/blobs/uploads/"), nil, nil)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if resp.StatusCode != http.StatusAccepted {
+		return false, r.statusError(op, resp)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted {
-		return fmt.Errorf("POST upload for %s: HTTP %d", h, resp.StatusCode)
-	}
 	loc := resp.Header.Get("Location")
 	if loc == "" {
-		return fmt.Errorf("POST upload for %s: no Location header", h)
+		return false, fmt.Errorf("%s: no Location header", op)
 	}
 
 	putURL, err := r.resolveLocation(loc)
 	if err != nil {
-		return err
+		return false, err
 	}
 	sep := "?"
 	if strings.Contains(putURL, "?") {
@@ -394,15 +553,16 @@ func (r *ociRegistry) putBlob(h Hash, data []byte) error {
 	}
 	putURL += sep + "digest=" + url.QueryEscape(digestRef(h))
 
-	resp, err = r.do(http.MethodPut, putURL, data, map[string]string{"Content-Type": "application/octet-stream"})
+	op = "PUT blob " + h.String()
+	resp, err = r.do(op, http.MethodPut, putURL, data, map[string]string{"Content-Type": "application/octet-stream"})
 	if err != nil {
-		return err
+		return false, err
+	}
+	if resp.StatusCode != http.StatusCreated {
+		return resp.StatusCode == http.StatusNotFound, r.statusError(op, resp)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusCreated {
-		return fmt.Errorf("PUT blob %s: HTTP %d", h, resp.StatusCode)
-	}
-	return nil
+	return false, nil
 }
 
 // resolveLocation turns an upload Location (which may be absolute or
@@ -415,24 +575,41 @@ func (r *ociRegistry) resolveLocation(loc string) (string, error) {
 	return r.base.ResolveReference(u).String(), nil
 }
 
-// getManifest fetches the one-layer manifest a tag resolves to.
+// maxManifestSize bounds a manifest read; real manifests are far smaller.
+const maxManifestSize = 64 << 20
+
+// getManifest fetches the manifest a tag resolves to. The body is read inside
+// the retry, so a connection that breaks mid-document is retried as well.
 func (r *ociRegistry) getManifest(tag string) (*manifest, error) {
-	resp, err := r.do(http.MethodGet, r.urlf("/manifests/"+tag), nil, map[string]string{"Accept": ociManifestType})
-	if err != nil {
-		return nil, err
+	op := "GET manifest " + tag
+	s := r.newRetryState(op)
+	for {
+		resp, err := r.do(op, http.MethodGet, r.urlf("/manifests/"+tag), nil, map[string]string{"Accept": ociManifestType})
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			resp.Body.Close()
+			return nil, fmt.Errorf("manifest %s: %w", tag, os.ErrNotExist)
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil, r.statusError(op, resp)
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestSize))
+		resp.Body.Close()
+		if err != nil {
+			s.attempts++
+			if s.next(classifyErr(err, false), nil, "reading body: "+err.Error()) {
+				continue
+			}
+			return nil, fmt.Errorf("%s: reading body: %w%s", op, err, s.summary())
+		}
+		var m manifest
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, fmt.Errorf("decoding manifest %s: %w", tag, err)
+		}
+		return &m, nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("manifest %s: %w", tag, os.ErrNotExist)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GET manifest %s: HTTP %d", tag, resp.StatusCode)
-	}
-	var m manifest
-	if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
-		return nil, fmt.Errorf("decoding manifest %s: %w", tag, err)
-	}
-	return &m, nil
 }
 
 // putManifest uploads a one-layer manifest under a tag.
@@ -441,31 +618,34 @@ func (r *ociRegistry) putManifest(tag string, m manifest) error {
 	if err != nil {
 		return err
 	}
-	resp, err := r.do(http.MethodPut, r.urlf("/manifests/"+tag), body, map[string]string{"Content-Type": ociManifestType})
+	op := "PUT manifest " + tag
+	resp, err := r.do(op, http.MethodPut, r.urlf("/manifests/"+tag), body, map[string]string{"Content-Type": ociManifestType})
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("PUT manifest %s: HTTP %d", tag, resp.StatusCode)
+		return r.statusError(op, resp)
 	}
+	resp.Body.Close()
 	return nil
 }
 
 // tagExists reports whether a tag resolves to a manifest on the registry.
 func (r *ociRegistry) tagExists(tag string) (bool, error) {
-	resp, err := r.do(http.MethodHead, r.urlf("/manifests/"+tag), nil, map[string]string{"Accept": ociManifestType})
+	op := "HEAD manifest " + tag
+	resp, err := r.do(op, http.MethodHead, r.urlf("/manifests/"+tag), nil, map[string]string{"Accept": ociManifestType})
 	if err != nil {
 		return false, err
 	}
-	resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
+		resp.Body.Close()
 		return true, nil
 	case http.StatusNotFound:
+		resp.Body.Close()
 		return false, nil
 	default:
-		return false, fmt.Errorf("HEAD manifest %s: HTTP %d", tag, resp.StatusCode)
+		return false, r.statusError(op, resp)
 	}
 }
 

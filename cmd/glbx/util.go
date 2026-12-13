@@ -165,9 +165,10 @@ func parseGitHubRemote(remote string) (owner, repo string, ok bool) {
 }
 
 // rootContext returns a context carrying a console log target and a logger for
-// the given component.
+// the given component. Registry retry warnings go to the same target.
 func rootContext(c log.Component) (context.Context, *log.Logger) {
 	ctx := log.WithTarget(context.Background(), log.NewConsoleTarget())
+	objstore.SetLogger(log.From(ctx, log.Fetch))
 	return ctx, log.From(ctx, c)
 }
 
@@ -175,5 +176,6 @@ func rootContext(c log.Component) (context.Context, *log.Logger) {
 // commands whose stdout carries machine-parseable output (e.g. resolve).
 func rootContextStderr(c log.Component) (context.Context, *log.Logger) {
 	ctx := log.WithTarget(context.Background(), log.NewStderrConsoleTarget())
+	objstore.SetLogger(log.From(ctx, log.Fetch))
 	return ctx, log.From(ctx, c)
 }
