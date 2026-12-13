@@ -270,6 +270,10 @@ lists that accept qualifiers are the `rootfs-<label>.yml` package lists,
 names: a key naming a binary the target architecture does not produce is never
 consulted, so an arch-specific binary just gets its own key.
 
+A rootfs variant whose entries *all* qualify away for an architecture does not
+exist on that architecture — no `rootfs:<label>:<arch>` node is created — which is
+how an amd64-only flavor is expressed without a separate per-variant switch.
+
 This is deliberately the only architecture branch in configuration: an
 arch-specific name is written out literally once per architecture rather than
 templated, so every name that can appear in a graph is visible verbatim in the

@@ -1,6 +1,7 @@
 package buildcfg
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -150,5 +151,18 @@ func TestImageTypeConfForArch(t *testing.T) {
 	}
 	if want := []string{"mkfat32:mkfat32"}; !reflect.DeepEqual(got.LocalTooling, want) {
 		t.Errorf("LocalTooling = %v, want %v", got.LocalTooling, want)
+	}
+}
+
+func TestLoadRootfsLabelNotForArch(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "rootfs-x86only.yml"), []byte("packages:\n  - syslinux:syslinux [amd64]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadRootfsLabel(dir, "x86only", "arm64"); !errors.Is(err, ErrRootfsNotForArch) {
+		t.Errorf("arm64: want ErrRootfsNotForArch, got %v", err)
+	}
+	if got, err := LoadRootfsLabel(dir, "x86only", "amd64"); err != nil || len(got) != 1 {
+		t.Errorf("amd64: got %v, %v", got, err)
 	}
 }

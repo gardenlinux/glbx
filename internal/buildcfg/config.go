@@ -6,6 +6,7 @@
 package buildcfg
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -294,10 +295,16 @@ func DiscoverRootfsLabels(dir string) []string {
 	return labels
 }
 
+// ErrRootfsNotForArch reports a rootfs variant whose package list is non-empty
+// but whose every entry is qualified away for the requested architecture: the
+// variant does not exist on that architecture.
+var ErrRootfsNotForArch = errors.New("rootfs variant has no packages for this architecture")
+
 // LoadRootfsLabel reads the package list of the rootfs-<label>.yml variant in
 // dir and resolves its architecture qualifiers (see ArchRef) for arch, so the
 // result names exactly the packages that variant ships on arch. A missing or
-// unparsable file yields nil; a malformed qualifier is an error.
+// unparsable file yields nil; a malformed qualifier is an error. A list whose
+// entries all qualify away for arch yields ErrRootfsNotForArch.
 func LoadRootfsLabel(dir, label, arch string) ([]string, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "rootfs-"+label+".yml"))
 	if err != nil {
@@ -310,6 +317,9 @@ func LoadRootfsLabel(dir, label, arch string) ([]string, error) {
 	pkgs, err := FilterArch(raw.Packages, arch)
 	if err != nil {
 		return nil, fmt.Errorf("rootfs-%s.yml: %w", label, err)
+	}
+	if len(pkgs) == 0 && len(raw.Packages) > 0 {
+		return nil, fmt.Errorf("rootfs-%s.yml (%s): %w", label, arch, ErrRootfsNotForArch)
 	}
 	return pkgs, nil
 }
