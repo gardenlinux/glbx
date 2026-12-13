@@ -1,6 +1,7 @@
 package buildcfg
 
 import (
+	"fmt"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -57,21 +58,69 @@ func goArchToDebian(goarch string) string {
 	}
 }
 
-// ArchPlaceholder is the token used in hand-authored config (rootfs package
-// lists, build.yml runtime_depends) to stand in for the target Debian
-// architecture. It is substituted with the concrete arch at build time so a
-// single configuration serves every architecture rather than hard-coding one.
-// Debian binary package names for arch-specific flavours (notably the kernel's
-// linux-image-...-cloud-<arch>) embed the architecture, so without this a config
-// would only resolve on the one architecture its names were written for.
-const ArchPlaceholder = "%ARCH%"
-
-// SubstArch replaces every ArchPlaceholder in s with the given Debian
-// architecture. Strings without the placeholder are returned unchanged, so this
-// is a no-op for the arch-independent majority of package refs.
-func SubstArch(s, arch string) string {
-	if !strings.Contains(s, ArchPlaceholder) {
-		return s
+// ArchRef parses one hand-authored list entry that may carry a Debian-style
+// architecture qualifier, the same syntax debian/control uses on a dependency:
+//
+//	glibc:libc6                         every architecture
+//	syslinux:syslinux [amd64]           only amd64
+//	linux:linux-image-x [amd64 arm64]   only the listed architectures
+//	qemu:qemu-guest-agent [!riscv64]    every architecture but the listed ones
+//
+// It returns the entry with the qualifier stripped and whether it applies to
+// arch. The qualifier is the only way configuration branches on the target
+// architecture: an arch-specific binary name is written out literally, once
+// per architecture, each entry qualified for its own architecture. Mixing
+// positive and negated names in one qualifier is an error, as in Debian.
+func ArchRef(spec, arch string) (string, bool, error) {
+	open := strings.IndexByte(spec, '[')
+	if open < 0 {
+		if strings.ContainsRune(spec, ']') {
+			return "", false, fmt.Errorf("buildcfg: %q: unbalanced architecture qualifier", spec)
+		}
+		return strings.TrimSpace(spec), true, nil
 	}
-	return strings.ReplaceAll(s, ArchPlaceholder, arch)
+	ref := strings.TrimSpace(spec[:open])
+	rest := spec[open+1:]
+	close := strings.IndexByte(rest, ']')
+	if ref == "" || close < 0 || strings.TrimSpace(rest[close+1:]) != "" || strings.ContainsAny(rest[:close], "[") {
+		return "", false, fmt.Errorf("buildcfg: %q: malformed architecture qualifier (want \"<ref> [arch ...]\")", spec)
+	}
+	names := strings.Fields(rest[:close])
+	if len(names) == 0 {
+		return "", false, fmt.Errorf("buildcfg: %q: empty architecture qualifier", spec)
+	}
+	negated := strings.HasPrefix(names[0], "!")
+	match := false
+	for _, n := range names {
+		if strings.HasPrefix(n, "!") != negated {
+			return "", false, fmt.Errorf("buildcfg: %q: architecture qualifier mixes negated and plain names", spec)
+		}
+		n = strings.TrimPrefix(n, "!")
+		if n == "" {
+			return "", false, fmt.Errorf("buildcfg: %q: empty architecture name in qualifier", spec)
+		}
+		if n == arch {
+			match = true
+		}
+	}
+	return ref, match != negated, nil
+}
+
+// FilterArch applies ArchRef to every entry of specs and returns, in order,
+// the stripped entries that apply to arch.
+func FilterArch(specs []string, arch string) ([]string, error) {
+	if specs == nil {
+		return nil, nil
+	}
+	out := make([]string, 0, len(specs))
+	for _, s := range specs {
+		ref, ok, err := ArchRef(s, arch)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, ref)
+		}
+	}
+	return out, nil
 }

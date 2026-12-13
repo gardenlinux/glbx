@@ -164,12 +164,12 @@ func (s *DebianPkgBuild) resolveDeps() {
 	}
 	s.depsResolved = true
 
-	buildYML, err := buildcfg.LoadBuildYML(s.PkgDir)
+	buildYML, err := buildcfg.LoadBuildYMLForArch(s.PkgDir, s.Arch)
 	if err != nil {
 		return
 	}
 	for _, depSpec := range buildYML.BuildDepends {
-		src, bin, ok := strings.Cut(buildcfg.SubstArch(depSpec, s.Arch), ":")
+		src, bin, ok := strings.Cut(depSpec, ":")
 		if !ok {
 			continue
 		}

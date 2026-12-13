@@ -487,7 +487,11 @@ func generateToolingLock(cfg toolingLockConfig) (*Result, error) {
 			return nil, fmt.Errorf("fetch binary index (%s): %w", arch, err)
 		}
 
-		roots := buildToolingRoots(idx, cfg.ExtraRoots)
+		extra, err := buildcfg.FilterArch(cfg.ExtraRoots, arch)
+		if err != nil {
+			return nil, err
+		}
+		roots := buildToolingRoots(idx, extra)
 
 		packages, err := resolveAndFetch(cfg.Ctx, cfg.Store, l, idx, roots, arch, cfg.RepoURL)
 		if err != nil {

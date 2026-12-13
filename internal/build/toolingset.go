@@ -88,7 +88,7 @@ func (ts *ToolingSet) wireDeps() error {
 	}
 	ts.depsWired = true
 	for name, build := range ts.builds {
-		buildYML, err := buildcfg.LoadBuildYML(build.PkgDir)
+		buildYML, err := buildcfg.LoadBuildYMLForArch(build.PkgDir, ts.arch)
 		if err != nil {
 			return fmt.Errorf("tooling %s: %w", name, err)
 		}

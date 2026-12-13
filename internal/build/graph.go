@@ -221,6 +221,9 @@ func buildImages(cfg GraphConfig, ts *ToolingSet, rootfsByLabel map[string]*Root
 		}
 		typeDir := filepath.Join(cfg.ConfDir, "images.d", spec.Type)
 		conf, err := buildcfg.LoadImageTypeConf(typeDir)
+		if err == nil {
+			conf, err = conf.ForArch(cfg.Arch)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("images.yml: image %q type %q: %w", spec.Name, spec.Type, err)
 		}
