@@ -349,6 +349,34 @@ what command exposes it, and the registry endpoint it targets, follow the same
 `--conf-dir` / `--arch` / registry-reference conventions as the rest of the
 command line.
 
+## Talking to the registry: what is retried
+
+A shared registry throttles and hiccups, and a build that fails because one upload
+met a 429 is wasted work. Every registry request therefore goes through one place
+in the client that retries exactly the answers that mean "try again later", and
+nothing else:
+
+| Answer | Retried | How |
+|---|---|---|
+| 429, 503 | yes | Slowly: `Retry-After` when sent (seconds or a date, capped at 5 min), otherwise 5 s doubling to 60 s; bounded by 10 min of waiting per operation, not by a count. The wait is a cooldown for the whole client, so one throttled request holds back its siblings instead of all of them keeping the registry throttling. |
+| 408, 502, 504; reset, dropped or truncated connections, timeouts, temporary DNS failures, HTTP/2 GOAWAY | yes | 1 s doubling to 30 s with jitter, 5 attempts. |
+| 500 | briefly | 3 attempts: it may be a real server bug. |
+| connection refused | briefly | 3 attempts: a restarting registry, or a wrong address. |
+| 401 | once | A fresh bearer token is redeemed (also renewing one that expired mid-run); a second 401 is final. |
+| 404 on a read | no | A miss is an answer, and misses are the common case — retrying them would slow every cold lookup. |
+| 400, 403, 405, 413, 415, 416, 501; certificate errors; a name that does not resolve | no | Bad content, missing permission or an unsupported operation does not change by asking again. |
+
+Repeating is safe for every request the store makes: reads only read, a blob PUT
+carries content-addressed bytes, a manifest PUT writes the fixed content of its
+tag, and a repeated upload POST only leaves an unused session the registry expires.
+Two failures need more than repeating the request. An upload whose session is gone
+by the time of its PUT (404) is started over with a new session. A blob download
+that breaks part-way resumes from the byte it reached, with a `Range` request, or
+by skipping forward when the server ignores the range — the bytes are verified
+against the requested hash either way. A final failure names the operation, the
+status with the registry's OCI error code and message, and how many attempts it
+took over how long; each retry is logged as a warning.
+
 ## See also
 
 - The store's two kinds of content, the pull-through rules this remote plugs
