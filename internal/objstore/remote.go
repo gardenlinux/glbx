@@ -153,6 +153,11 @@ type ociRegistry struct {
 
 	mu     sync.Mutex
 	bearer string // cached bearer token, redeemed lazily on the first challenge
+
+	// configMu serialises the one-time check that the shared empty config blob
+	// is on the registry; configPushed records that it is.
+	configMu     sync.Mutex
+	configPushed bool
 }
 
 // parseRegistry turns a reference "host[:port]/repo[/path]" into a client.
@@ -477,11 +482,11 @@ func (m *manifest) layerHash() (Hash, error) {
 	return NewHash(hex)
 }
 
-// publishBlob stores a blob durably under its blob-<hash> tag: push the shared
-// empty config, the blob, and the one-layer manifest wrapping it, then tag that
-// manifest. It is idempotent — re-pushing identical content is harmless.
+// publishBlob stores a blob durably under its blob-<hash> tag: make sure the
+// shared empty config is present, push the blob, and tag the one-layer manifest
+// wrapping it. It is idempotent — re-pushing identical content is harmless.
 func (r *ociRegistry) publishBlob(h Hash, data []byte) error {
-	if err := r.putBlob(hashOf(ociEmptyConfig.Digest), []byte("{}")); err != nil {
+	if err := r.ensureEmptyConfig(); err != nil {
 		return fmt.Errorf("push empty config: %w", err)
 	}
 	if err := r.putBlob(h, data); err != nil {
@@ -491,6 +496,30 @@ func (r *ociRegistry) publishBlob(h Hash, data []byte) error {
 	if err := r.putManifest(blobTag(h), m); err != nil {
 		return fmt.Errorf("tag blob %s: %w", h, err)
 	}
+	return nil
+}
+
+// ensureEmptyConfig makes sure the shared empty config blob every one-layer
+// manifest references is on the registry, checking (and if needed pushing) it
+// once per client instead of once per published blob. A failure is not
+// remembered, so the next publish checks again.
+func (r *ociRegistry) ensureEmptyConfig() error {
+	r.configMu.Lock()
+	defer r.configMu.Unlock()
+	if r.configPushed {
+		return nil
+	}
+	h := hashOf(ociEmptyConfig.Digest)
+	present, err := r.hasBlob(h)
+	if err != nil {
+		return err
+	}
+	if !present {
+		if err := r.putBlob(h, []byte("{}")); err != nil {
+			return err
+		}
+	}
+	r.configPushed = true
 	return nil
 }
 

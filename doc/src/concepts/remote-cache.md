@@ -329,8 +329,9 @@ blind re-upload:
    manifest `blob/<manifest-hash>` already names. This introduces no object; it is
    one more tag on an existing manifest.
 
-The shared empty config and any manifest a prior push already created are likewise
-skipped when present. The result is that running publish twice over an unchanged
+The shared empty config is checked once per publishing process (and pushed only if
+absent), not once per blob, and any manifest a prior push already created is
+likewise skipped when present. The result is that running publish twice over an unchanged
 checkout uploads nothing the second time, and running it after one more package is
 built uploads only that package's new blobs and alias.
 
