@@ -28,7 +28,7 @@ import (
 // prior cache entries:
 //
 //	openssl rand -hex 16
-const sourceSeed = "71826f64e9d7ba5b672dcd75982cb9c4"
+const sourceSeed = "12cf869ab995645c654153b841c32b2c"
 
 // localVersionSuffix separates a package's base version from the content-derived
 // local-build suffix (base+gl~<srcHash[:8]>).

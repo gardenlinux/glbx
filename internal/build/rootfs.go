@@ -25,7 +25,7 @@ import (
 // entries:
 //
 //	openssl rand -hex 16
-const rootfsSeed = "ba9fb29ed2b5ae7cb88cb45549b5aa49"
+const rootfsSeed = "7660faeb2aa71b81e57e0fd70b9dc1d6"
 
 // Rootfs represents a root filesystem artifact assembled via the three-layer
 // overlay model:
