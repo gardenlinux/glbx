@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -107,7 +108,7 @@ func (c *Client) Call(funcID uint32, payload []byte, fds []*os.File) ([]byte, []
 	// If server returned an error, propagate it (close any returned FDs first).
 	if resp.Error != "" {
 		closeFds(returnedFDs)
-		return nil, nil, fmt.Errorf("ipc client: remote error: %s", resp.Error)
+		return nil, nil, &RemoteError{Msg: resp.Error, Errno: syscall.Errno(resp.Errno)}
 	}
 
 	return resp.Payload, returnedFDs, nil

@@ -2,7 +2,9 @@ package build
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -557,7 +559,7 @@ func (r *Rootfs) sourceDateEpoch() (int64, error) {
 func removeIfExists(mountNS *container.MountNS, path string) error {
 	f, err := mountNS.Open(path, os.O_RDONLY, 0)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return fmt.Errorf("open %s: %w", path, err)
@@ -593,7 +595,7 @@ func (r *Rootfs) runConfScripts(ctx context.Context, cont *container.Container, 
 	confDir := filepath.Join(r.baseDir, "rootfs-"+r.Label+".conf.d")
 	entries, err := os.ReadDir(confDir)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return fmt.Errorf("read %s: %w", confDir, err)
@@ -655,7 +657,7 @@ func writeThroughMountNS(mountNS *container.MountNS, path string, data []byte, m
 func removeDirContents(mountNS *container.MountNS, dir string) error {
 	f, err := mountNS.Open(dir, os.O_RDONLY, 0)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return fmt.Errorf("open %s: %w", dir, err)

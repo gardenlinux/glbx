@@ -25,7 +25,24 @@ type Request struct {
 type Response struct {
 	Cookie  uint64
 	Error   string
+	Errno   uint32 // errno behind Error, if any, so callers can errors.Is it
 	Payload []byte
+}
+
+// RemoteError is a handler error returned over IPC. It unwraps to the remote
+// errno, so errors.Is(err, fs.ErrNotExist) and friends work across the wire.
+type RemoteError struct {
+	Msg   string
+	Errno syscall.Errno
+}
+
+func (e *RemoteError) Error() string { return "ipc client: remote error: " + e.Msg }
+
+func (e *RemoteError) Unwrap() error {
+	if e.Errno == 0 {
+		return nil
+	}
+	return e.Errno
 }
 
 // EncodeRequest serializes a Request into bytes using gob encoding.

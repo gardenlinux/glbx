@@ -1,9 +1,11 @@
 package ipc
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -139,6 +141,10 @@ func (s *Server) dispatch(req *Request, fds []*os.File) (*Response, []*os.File) 
 	if err != nil {
 		closeFds(respFDs)
 		resp.Error = err.Error()
+		var errno syscall.Errno
+		if errors.As(err, &errno) {
+			resp.Errno = uint32(errno)
+		}
 		return resp, nil
 	}
 	resp.Payload = result

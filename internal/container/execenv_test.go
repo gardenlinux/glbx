@@ -2,7 +2,9 @@ package container
 
 import (
 	"context"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1147,5 +1149,32 @@ func TestContainerDevShmMounted(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no tmpfs mounted at /dev/shm in mountinfo:\n%s", out)
+	}
+}
+
+// TestRemoteErrnoPreserved: a remote op on a missing path must satisfy
+// errors.Is(err, fs.ErrNotExist) on the client side (issue-21).
+func TestRemoteErrnoPreserved(t *testing.T) {
+	stubPath := requireStub(t)
+
+	base := NewBaseExecEnv()
+	defer base.Close()
+
+	userNS, err := NewUserNS(UserNSConfig{Ctx: testCtx(), Parent: base, StubPath: stubPath, IDCount: 65536})
+	if err != nil {
+		t.Fatalf("create userns: %v", err)
+	}
+	defer userNS.Close()
+
+	missing := filepath.Join(t.TempDir(), "missing")
+	if _, err := userNS.Open(missing, os.O_RDONLY, 0); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Open(missing) = %v, want fs.ErrNotExist", err)
+	}
+	if err := userNS.Unlink(missing); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Unlink(missing) = %v, want fs.ErrNotExist", err)
+	}
+	dir := t.TempDir()
+	if err := userNS.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		t.Errorf("Mkdir(existing) = %v, want nil or fs.ErrExist", err)
 	}
 }

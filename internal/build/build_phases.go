@@ -2,7 +2,9 @@ package build
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -89,7 +91,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 	if scratchRoot == "" {
 		scratchRoot = filepath.Join(objstore.DefaultRoot(), "tmp")
 	}
-	if err := hostFs.Mkdir(scratchRoot, 0755); err != nil && !os.IsExist(err) {
+	if err := hostFs.Mkdir(scratchRoot, 0755); err != nil && !errors.Is(err, fs.ErrExist) {
 		stack.Close()
 		return nil, nil, fmt.Errorf("mkdir scratch root %s: %w", scratchRoot, err)
 	}

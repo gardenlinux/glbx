@@ -2,7 +2,9 @@ package build
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	iofs "io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,7 +158,7 @@ func mkdirAll(fs *container.RemoteExecEnv, path string) error {
 			continue
 		}
 		cur += "/" + part
-		if err := fs.Mkdir(cur, 0755); err != nil && !os.IsExist(err) {
+		if err := fs.Mkdir(cur, 0755); err != nil && !errors.Is(err, iofs.ErrExist) {
 			return err
 		}
 	}
