@@ -148,6 +148,28 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 		return nil, nil, fmt.Errorf("copy source: %w", err)
 	}
 
+	if err := s.stampLocalChangelog(mountNS, srcDst); err != nil {
+		stack.Close()
+		return nil, nil, fmt.Errorf("stamp gl changelog: %w", err)
+	}
+
+	// cp -a carries the checkout's working-tree mtimes, which are not part of
+	// the identity. Normalise the staged tree to the changelog date (the
+	// SOURCE_DATE_EPOCH dpkg-buildpackage uses). Orig tarballs are extracted
+	// afterwards and keep their own deterministic mtimes.
+	epoch, err := s.changelogEpoch()
+	if err != nil {
+		stack.Close()
+		return nil, nil, fmt.Errorf("changelog date: %w", err)
+	}
+	if err := container.Run(mountNS, &container.ExecRequest{
+		Argv: []string{"find", srcDst, "-exec", "touch", "-h", "-d", fmt.Sprintf("@%d", epoch), "{}", "+"},
+		Cwd:  "/",
+	}); err != nil {
+		stack.Close()
+		return nil, nil, fmt.Errorf("normalise source mtimes: %w", err)
+	}
+
 	var origBinds []string
 	hostBlobPaths := make(map[string]string)
 	for _, ref := range refs {
@@ -229,11 +251,6 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 			stack.Close()
 			return nil, nil, fmt.Errorf("extract orig tarball %s: %w", ref.File, err)
 		}
-	}
-
-	if err := s.stampLocalChangelog(mountNS, srcDst); err != nil {
-		stack.Close()
-		return nil, nil, fmt.Errorf("stamp gl changelog: %w", err)
 	}
 
 	// Bind the signing sockets in the parent mount namespace (so the host-side

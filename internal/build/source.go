@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"strings"
@@ -395,6 +396,23 @@ func parseChangelogTopEntryBytes(data []byte) (name, baseVersion, date string, e
 		return name, baseVersion, date, nil
 	}
 	return "", "", "", fmt.Errorf("no trailer found in changelog top entry")
+}
+
+// changelogEpoch returns the top changelog entry's date as a Unix timestamp.
+func (s *DebianPkgBuild) changelogEpoch() (int64, error) {
+	_, _, date, err := s.parseChangelogTopEntry()
+	if err != nil {
+		return 0, err
+	}
+	return parseChangelogDate(date)
+}
+
+func parseChangelogDate(date string) (int64, error) {
+	t, err := mail.ParseDate(date)
+	if err != nil {
+		return 0, fmt.Errorf("parse changelog date %q: %w", date, err)
+	}
+	return t.Unix(), nil
 }
 
 // formatLocalChangelogEntry builds a synthetic changelog entry stamping the
