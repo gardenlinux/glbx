@@ -11,6 +11,7 @@ import (
 	"github.com/gardenlinux/glbx/internal/buildcfg"
 	"github.com/gardenlinux/glbx/internal/log"
 	"github.com/gardenlinux/glbx/internal/objstore"
+	"github.com/gardenlinux/glbx/internal/restore"
 )
 
 func cmdCache(args []string) error {
@@ -50,8 +51,8 @@ func cacheStatus(args []string) error {
 
 // cacheGC computes the keep-set from the current checkout's build graph —
 // every built, reachable artifact's manifest and leaf blobs — then reclaims
-// everything else. The store is a pure cache: a reclaimed output rebuilds and a
-// reclaimed input re-fetches, so graph reachability is the entire policy.
+// everything else, keeping the checkout's pinned inputs as well. A reclaimed
+// output rebuilds.
 func cacheGC(args []string) error {
 	fs := flag.NewFlagSet("gc", flag.ExitOnError)
 	dryRun := fs.Bool("dry-run", false, "show what would be deleted")
@@ -99,6 +100,18 @@ func cacheGC(args []string) error {
 			}
 		}
 		l.Info("graph: %d nodes, %d kept blobs", graphResult.Graph.Len(), len(keep))
+
+		// Keep every input the checkout pins (sources, build-deps, rootfs and
+		// image tooling) — the set restore-cache fetches. Not every consumer
+		// re-fetches a missing pin.
+		inputs, err := restore.InputHashes(confRoot, *arch)
+		if err != nil {
+			return fmt.Errorf("collect pinned inputs: %w", err)
+		}
+		for _, h := range inputs {
+			keep[h] = struct{}{}
+		}
+		l.Info("pinned inputs: %d blobs", len(inputs))
 	}
 	l.Info("keep-set: %d blobs", len(keep))
 
