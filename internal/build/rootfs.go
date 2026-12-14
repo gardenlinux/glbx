@@ -453,10 +453,16 @@ func (r *Rootfs) runDpkg(ctx context.Context, mountNS *container.MountNS, store 
 		return fmt.Errorf("create container: %w", err)
 	}
 
+	epoch, err := r.sourceDateEpoch()
+	if err != nil {
+		cont.Close()
+		return err
+	}
 	rootEnv := []string{
 		"HOME=/root",
 		"LANG=C.UTF-8",
 		"DEBIAN_FRONTEND=noninteractive",
+		fmt.Sprintf("SOURCE_DATE_EPOCH=%d", epoch),
 	}
 
 	l.Info("dpkg --unpack --force-depends (%d local packages)", len(installPkgs))
@@ -478,6 +484,14 @@ func (r *Rootfs) runDpkg(ctx context.Context, mountNS *container.MountNS, store 
 	}
 
 	cont.Close()
+
+	// dpkg's own install logs record wall-clock timestamps; drop them, as
+	// mmdebstrap does.
+	for _, p := range installerLogs {
+		if err := removeIfExists(mountNS, paths.merged+p); err != nil {
+			return err
+		}
+	}
 
 	// Tear down the /pkgs staging area before the overlay is unmounted so its
 	// removal is recorded in the writable upper layer and it does not appear in
@@ -508,6 +522,49 @@ func (r *Rootfs) runDpkg(ctx context.Context, mountNS *container.MountNS, store 
 
 	if err := mountNS.Umount(paths.merged, syscall.MNT_DETACH); err != nil {
 		return fmt.Errorf("umount overlay: %w", err)
+	}
+	return nil
+}
+
+// installerLogs are written by the rootfs install step itself and carry
+// install-time timestamps.
+var installerLogs = []string{"/var/log/dpkg.log", "/var/log/alternatives.log"}
+
+// sourceDateEpoch is the newest changelog date among the rootfs's locally
+// built source packages, exported as SOURCE_DATE_EPOCH while installing so
+// tools that stamp the current date (sysusers, useradd) stay deterministic.
+func (r *Rootfs) sourceDateEpoch() (int64, error) {
+	var newest int64
+	seen := make(map[*DebianPkgBuild]bool)
+	for _, bp := range r.allBinaryDeps() {
+		if seen[bp.sourceBuild] {
+			continue
+		}
+		seen[bp.sourceBuild] = true
+		e, err := bp.sourceBuild.changelogEpoch()
+		if err != nil {
+			return 0, fmt.Errorf("changelog date of %s: %w", bp.sourceBuild.Name, err)
+		}
+		if e > newest {
+			newest = e
+		}
+	}
+	return newest, nil
+}
+
+// removeIfExists unlinks path through the mount namespace; a missing file is
+// not an error.
+func removeIfExists(mountNS *container.MountNS, path string) error {
+	f, err := mountNS.Open(path, os.O_RDONLY, 0)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("open %s: %w", path, err)
+	}
+	f.Close()
+	if err := mountNS.Unlink(path); err != nil {
+		return fmt.Errorf("unlink %s: %w", path, err)
 	}
 	return nil
 }
