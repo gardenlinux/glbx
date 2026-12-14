@@ -6,6 +6,7 @@
 package buildcfg
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,13 +35,18 @@ type BuildYML struct {
 	ExtraBuildEnv []string `yaml:"extra_build_env"`
 	// BuildDepends names outputs of other source builds needed in this
 	// package's build chroot at compile time, each a "<source>:<binary>" pair.
+	// Entries may carry an architecture qualifier (see ArchRef).
 	BuildDepends []string `yaml:"build_depends"`
 	// RuntimeDepends maps an output binary name to the other locally built
-	// binaries ("<source>:<binary>") that belong in its runtime closure.
+	// binaries ("<source>:<binary>") that belong in its runtime closure. Values
+	// may carry an architecture qualifier (see ArchRef); keys are plain binary
+	// names, and a key naming a binary the target architecture does not produce
+	// is simply never consulted.
 	RuntimeDepends map[string][]string `yaml:"runtime_depends"`
 	// LockfileDeps maps an output binary name to external package names
 	// tolerated in that binary's validation: dependencies satisfied from the
 	// pinned tooling rather than locally built. Per-binary and not inherited.
+	// Values may carry an architecture qualifier, keys may not.
 	LockfileDeps map[string][]string `yaml:"lockfile_deps"`
 
 	// Signing requests out-of-container signing for this package. When non-empty,
@@ -88,8 +94,57 @@ func ValidateToolingBuildYML(b BuildYML) error {
 	return nil
 }
 
+// ForArch returns a copy of b with every architecture-qualified list entry
+// (build_depends, runtime_depends and lockfile_deps values) resolved for arch:
+// entries that do not apply are dropped and the qualifier is stripped from the
+// rest. Every consumer of those lists goes through this, so no raw qualifier
+// ever reaches package resolution.
+func (b BuildYML) ForArch(arch string) (BuildYML, error) {
+	out := b
+	var err error
+	if out.BuildDepends, err = FilterArch(b.BuildDepends, arch); err != nil {
+		return BuildYML{}, fmt.Errorf("build_depends: %w", err)
+	}
+	filterMap := func(field string, m map[string][]string) (map[string][]string, error) {
+		if m == nil {
+			return nil, nil
+		}
+		res := make(map[string][]string, len(m))
+		for key, vals := range m {
+			if strings.ContainsAny(key, "[]") {
+				return nil, fmt.Errorf("buildcfg: %s key %q: architecture qualifiers go on values, not keys", field, key)
+			}
+			f, err := FilterArch(vals, arch)
+			if err != nil {
+				return nil, fmt.Errorf("%s %q: %w", field, key, err)
+			}
+			res[key] = f
+		}
+		return res, nil
+	}
+	if out.RuntimeDepends, err = filterMap("runtime_depends", b.RuntimeDepends); err != nil {
+		return BuildYML{}, err
+	}
+	if out.LockfileDeps, err = filterMap("lockfile_deps", b.LockfileDeps); err != nil {
+		return BuildYML{}, err
+	}
+	return out, nil
+}
+
+// LoadBuildYMLForArch reads build.yml like LoadBuildYML and resolves its
+// architecture qualifiers for arch (see BuildYML.ForArch).
+func LoadBuildYMLForArch(pkgDir, arch string) (BuildYML, error) {
+	b, err := LoadBuildYML(pkgDir)
+	if err != nil {
+		return b, err
+	}
+	return b.ForArch(arch)
+}
+
 // LoadBuildYML reads build.yml from a package directory, returning the zero
-// value when the file is absent.
+// value when the file is absent. List entries keep their raw architecture
+// qualifiers, which are syntax-checked here; callers that consume the
+// dependency lists use LoadBuildYMLForArch instead.
 func LoadBuildYML(pkgDir string) (BuildYML, error) {
 	var out BuildYML
 	data, err := os.ReadFile(filepath.Join(pkgDir, "build.yml"))
@@ -101,6 +156,9 @@ func LoadBuildYML(pkgDir string) (BuildYML, error) {
 	}
 	if err := yaml.Unmarshal(data, &out); err != nil {
 		return out, fmt.Errorf("buildcfg: parse build.yml: %w", err)
+	}
+	if _, err := out.ForArch(""); err != nil {
+		return BuildYML{}, fmt.Errorf("buildcfg: build.yml: %w", err)
 	}
 	return out, nil
 }
@@ -237,18 +295,33 @@ func DiscoverRootfsLabels(dir string) []string {
 	return labels
 }
 
+// ErrRootfsNotForArch reports a rootfs variant whose package list is non-empty
+// but whose every entry is qualified away for the requested architecture: the
+// variant does not exist on that architecture.
+var ErrRootfsNotForArch = errors.New("rootfs variant has no packages for this architecture")
+
 // LoadRootfsLabel reads the package list of the rootfs-<label>.yml variant in
-// dir. A missing or malformed file yields nil.
-func LoadRootfsLabel(dir, label string) []string {
+// dir and resolves its architecture qualifiers (see ArchRef) for arch, so the
+// result names exactly the packages that variant ships on arch. A missing or
+// unparsable file yields nil; a malformed qualifier is an error. A list whose
+// entries all qualify away for arch yields ErrRootfsNotForArch.
+func LoadRootfsLabel(dir, label, arch string) ([]string, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "rootfs-"+label+".yml"))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var raw rootfsYML
 	if err := yaml.Unmarshal(data, &raw); err != nil {
-		return nil
+		return nil, nil
 	}
-	return raw.Packages
+	pkgs, err := FilterArch(raw.Packages, arch)
+	if err != nil {
+		return nil, fmt.Errorf("rootfs-%s.yml: %w", label, err)
+	}
+	if len(pkgs) == 0 && len(raw.Packages) > 0 {
+		return nil, fmt.Errorf("rootfs-%s.yml (%s): %w", label, arch, ErrRootfsNotForArch)
+	}
+	return pkgs, nil
 }
 
 // ImageTypeConf is an image type's definition (images.d/<type>/conf.yml): the
@@ -257,12 +330,28 @@ func LoadRootfsLabel(dir, label string) []string {
 type ImageTypeConf struct {
 	// DebianTooling names mirror binary packages resolved and pinned, with their
 	// runtime closure, into the type's tooling-deps.yml on top of the essential
-	// floor.
+	// floor. Entries may carry an architecture qualifier (see ArchRef).
 	DebianTooling []string `yaml:"debian_tooling"`
 	// LocalTooling names locally built tooling in "<source>:<binary>" form,
 	// pointing into images.d/tooling/<source>. These are graph edges to the
 	// tooling build node, overlaid on the mirrored tools, not mirror pins.
+	// Entries may carry an architecture qualifier (see ArchRef).
 	LocalTooling []string `yaml:"local_tooling"`
+}
+
+// ForArch returns a copy of c with both tooling lists resolved for arch: the
+// entries that do not apply are dropped and the qualifier is stripped from the
+// rest.
+func (c ImageTypeConf) ForArch(arch string) (ImageTypeConf, error) {
+	var out ImageTypeConf
+	var err error
+	if out.DebianTooling, err = FilterArch(c.DebianTooling, arch); err != nil {
+		return out, fmt.Errorf("conf.yml debian_tooling: %w", err)
+	}
+	if out.LocalTooling, err = FilterArch(c.LocalTooling, arch); err != nil {
+		return out, fmt.Errorf("conf.yml local_tooling: %w", err)
+	}
+	return out, nil
 }
 
 type imageTypeConfYML struct {
@@ -282,11 +371,18 @@ func LoadImageTypeConf(typeDir string) (ImageTypeConf, error) {
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return out, fmt.Errorf("buildcfg: parse conf.yml: %w", err)
 	}
-	for _, spec := range raw.LocalTooling {
+	for _, entry := range raw.LocalTooling {
+		spec, _, err := ArchRef(entry, "")
+		if err != nil {
+			return out, fmt.Errorf("buildcfg: conf.yml local_tooling: %w", err)
+		}
 		src, bin, ok := strings.Cut(spec, ":")
 		if !ok || src == "" || bin == "" {
 			return out, fmt.Errorf("buildcfg: conf.yml local_tooling %q must be in <source>:<binary> form", spec)
 		}
+	}
+	if _, err := FilterArch(raw.DebianTooling, ""); err != nil {
+		return out, fmt.Errorf("buildcfg: conf.yml debian_tooling: %w", err)
 	}
 	out.DebianTooling = raw.DebianTooling
 	out.LocalTooling = raw.LocalTooling

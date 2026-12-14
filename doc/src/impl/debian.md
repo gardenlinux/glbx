@@ -307,15 +307,19 @@ silently emulated.
   the container), and `cert_file` (`CertFile`, the matching X.509 cert, folded
   into the build identity and served over the signing socket).
 
-Hand-authored package refs — `runtime_depends`/`build_depends` values and the
-`rootfs-<label>.yml` package lists — may contain the literal token
-`buildcfg.ArchPlaceholder` (`%ARCH%`) where a binary package name embeds the
-architecture (the kernel's `…-cloud-%ARCH%`). `buildcfg.SubstArch(s, arch)`
-expands it against the target arch at the consumption sites (rootfs package lists,
-`runtime_depends` key matching and values, `build_depends` values,
-`lockfile_deps` names). On `amd64` the expansion is byte-identical to writing
-`-amd64` directly, so the token only adds the ability to target other arches from
-one config.
+Hand-authored list entries — `build_depends`, `runtime_depends` and
+`lockfile_deps` values, the `rootfs-<label>.yml` package lists, and an image
+type's `debian_tooling`/`local_tooling` — may end in a Debian-style architecture
+qualifier (`[amd64]`, `[amd64 arm64]`, `[!arm64]`). `buildcfg.ArchRef(spec, arch)`
+parses one entry and reports whether it applies; `buildcfg.FilterArch` applies it
+to a list. The loaders resolve qualifiers before anything else sees the lists:
+`BuildYML.ForArch` / `LoadBuildYMLForArch`, `LoadRootfsLabel(dir, label, arch)`,
+`ImageTypeConf.ForArch`, and the per-arch `debian_tooling` roots in the tooling
+lock generator. `LoadBuildYML` and `LoadImageTypeConf` keep the raw entries but
+syntax-check every qualifier, so a malformed one fails at load time on every
+code path. Qualifiers on `runtime_depends`/`lockfile_deps` keys are rejected:
+keys are plain binary names, and one naming a binary the target arch does not
+produce is simply never looked up.
 
 #### The reduced tooling schema
 

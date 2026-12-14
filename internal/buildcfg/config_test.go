@@ -217,7 +217,7 @@ func TestLoadRootfsLabel(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "rootfs-base.yml"), `packages: [base-files:base-files, bash:bash, coreutils:coreutils]
 `)
-	pkgs := LoadRootfsLabel(dir, "base")
+	pkgs, _ := LoadRootfsLabel(dir, "base", "amd64")
 	if len(pkgs) != 3 || pkgs[0] != "base-files:base-files" || pkgs[2] != "coreutils:coreutils" {
 		t.Fatalf("unexpected packages: %v", pkgs)
 	}
@@ -229,14 +229,14 @@ func TestLoadRootfsLabel_BlockList(t *testing.T) {
   - base-files:base-files
   - bash:bash
 `)
-	pkgs := LoadRootfsLabel(dir, "min")
+	pkgs, _ := LoadRootfsLabel(dir, "min", "amd64")
 	if len(pkgs) != 2 {
 		t.Fatalf("expected 2 packages, got %d: %v", len(pkgs), pkgs)
 	}
 }
 
 func TestLoadRootfsLabel_MissingTolerated(t *testing.T) {
-	if pkgs := LoadRootfsLabel(t.TempDir(), "base"); pkgs != nil {
+	if pkgs, _ := LoadRootfsLabel(t.TempDir(), "base", "amd64"); pkgs != nil {
 		t.Fatalf("expected nil on missing rootfs-base.yml, got %v", pkgs)
 	}
 }

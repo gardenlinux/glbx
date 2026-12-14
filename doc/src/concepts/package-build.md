@@ -242,17 +242,42 @@ for the other). They exist to describe what a binary *drags into an image's
 runtime closure*, and they are what the binary-package validation stage checks
 for local satisfiability.
 
-### Architecture in hand-authored package refs: `%ARCH%`
+### Architecture qualifiers in hand-authored lists
 
-A few Debian binary package *names* embed the target architecture — most notably
-the kernel, `linux-image-<version>-cloud-amd64` vs `…-cloud-arm64`. Where such a
-name is written by hand — in a `rootfs-<label>.yml` package list, or in a
-`runtime_depends` / `build_depends` entry — it may use the literal token `%ARCH%`
-in place of the architecture. glbx substitutes the target architecture for the
-token when it reads the ref against a known arch, so a single config serves every
-architecture: `linux:linux-image-<version>-cloud-%ARCH%` resolves to the
-`-cloud-arm64` name on an `arm64` build and the `-cloud-amd64` name on an `amd64`
-build. Names that do not vary by architecture need no token.
+Some entries only make sense on some architectures: x86 boot firmware
+(`syslinux`, `seabios`) has no place in an arm64 image, and a few Debian binary
+package *names* embed the architecture — the kernel's
+`linux-image-<version>-cloud-amd64` vs `…-cloud-arm64`, or binutils' native
+`binutils-x86-64-linux-gnu` vs `binutils-aarch64-linux-gnu`. Any entry of a
+hand-authored list may therefore carry a Debian-style architecture qualifier,
+the same syntax `debian/control` uses on a dependency:
+
+```yaml
+- glibc:libc6                                       # every architecture
+- syslinux:syslinux [amd64]                         # amd64 only
+- linux:linux-image-<version>-cloud-amd64 [amd64]
+- linux:linux-image-<version>-cloud-arm64 [arm64]
+- qemu:qemu-guest-agent [!riscv64]                  # all but the listed ones
+```
+
+When glbx reads a list for a target architecture it drops the entries that do
+not apply and strips the qualifier from the rest, so the qualified entry simply
+does not exist on other architectures and never enters their build graph. The
+lists that accept qualifiers are the `rootfs-<label>.yml` package lists,
+`build_depends` and the *values* of `runtime_depends` / `lockfile_deps` in
+`build.yml`, and `debian_tooling` / `local_tooling` in an image type's
+`conf.yml`. The `runtime_depends` / `lockfile_deps` *keys* stay plain binary
+names: a key naming a binary the target architecture does not produce is never
+consulted, so an arch-specific binary just gets its own key.
+
+A rootfs variant whose entries *all* qualify away for an architecture does not
+exist on that architecture — no `rootfs:<label>:<arch>` node is created — which is
+how an amd64-only flavor is expressed without a separate per-variant switch.
+
+This is deliberately the only architecture branch in configuration: an
+arch-specific name is written out literally once per architecture rather than
+templated, so every name that can appear in a graph is visible verbatim in the
+config.
 
 ## Building a source package
 
