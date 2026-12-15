@@ -65,7 +65,9 @@ already includes) resolves to the canonical node; the CLI prints
 
 `legacy-builder/flavors.yml` is the default set: a list of builder flavors
 (`<cname>-<arch>`). A plain `glbx build` adds a disk root for each entry of the
-build's architecture.
+build's architecture. It holds Garden Linux's built flavor matrix minus the
+bare flavors and the flavors whose features fetch from the network (see the
+divergences below).
 
 **Frankenstein builds** (a platform count other than one) are an opt-in gate, as
 `./build --allow-frankenstein` is: set `GLBX_LEGACY_ALLOW_FRANKENSTEIN=1`. The gate
@@ -181,9 +183,8 @@ legacy nodes of the default flavor set matches on every node.
 
 Every flavor stores its compressed rootfs plus every disk format of its image
 plan, per architecture: roughly 1–3 GiB per flavor, and more for formats that
-are not sparse (azure's fixed 4 GiB VHD next to its raw makes about 6 GiB). That
-is why `legacy-builder/flavors.yml` is a curated subset (one flavor per platform
-plus the boot variants) and not the full Garden Linux flavor matrix. Outputs of
+are not sparse (azure's fixed 4 GiB VHD next to its raw makes about 6 GiB), so
+the default set takes on the order of 100 GiB per architecture. Outputs of
 flavors or edits no longer in the current graph are reclaimed with
 `glbx cache gc` (`--dry-run` first): the keep-set is computed from the current
 checkout, legacy nodes of the default set included.
@@ -203,6 +204,7 @@ checkout, legacy nodes of the default set included.
 | package name lookup | `alias` wins over an exact name | an alias is a deliberate override (the kernel metas exist locally but are stand-ins) |
 | GL kernel packages ship `/boot/vmlinuz-<kver>` | the from-source kernel ships it under `/usr/lib/modules/<kver>/`; after pass 2 the rootfs build installs the classic `/boot/{vmlinuz,config,System.map}-<kver>` copies (no kernel hooks, as with `INITRD=No`) | features glob `/boot/vmlinuz-*` |
 | Garden Linux's own kernel build (its kernel config) | the config repo's kernel package, mapped through `alias` | package content belongs to the config repo; checks on kernel options (e.g. GL's `CONFIG_MAGIC_SYSRQ`/`CONFIG_BTRFS` tests) follow that package's config |
+| no `SOURCE_DATE_EPOCH` in the environment | exported as `$BUILDER_TIMESTAMP` | pins the time of tools that honor it (mkfs.vfat, xorriso, mksquashfs without explicit times); mksquashfs rejects it next to `-mkfs-time`/`-all-time`, so `_pxe`/`_bfpxe` unset it for that call |
 | `gzip` in the required set | skipped (not built locally); the configure tooling provides it while scripts run | no local build |
 | `exec.post` in the builder container | in the configure container, `$1` = non-recursive bind of the root | saves a container and a lock; GL scripts need only coreutils, openssl, mount, chroot, setfiles |
 | `exec.early` sees only bootstrap files | also sees the pass-2 payload (unpacked, unconfigured) | one Layer 0; only `server/exec.early` exists and is unaffected |
@@ -211,7 +213,7 @@ checkout, legacy nodes of the default set included.
 | version-constant UUID seeds in the default raw path | seeds derived from the disk identity | glbx convention; scripts' own `uuid_hash` seeds are unchanged |
 | KMS signing (`--kms`, `.arn`) | glbx signing service | keys never enter a sandbox |
 | `fake_xattr`, `chcon`, `/native_bin` qemu-user | not needed / not supported | real xattrs on a userns tmpfs; native per-arch builds |
-| `khost`, `sapmachine` (apt-get from third-party repos in `exec.late`) | unsupported (they fail) | contradicts from-source; no apt |
+| `khost`, `sapmachine` (apt-get from third-party repos in `exec.late`), `pythonDev` (`pip install` from PyPI in `exec.config`) | unsupported (they fail); their flavors are not in the default set | unpinned network fetches contradict from-source; no apt |
 | bare flavors (`bare_flavors`, `unbase_oci`) | out of scope | not feature-driven |
 | packages GL wants that are not built | explicit `skip` list; anything else is an error | loud failure for arbitrary cnames |
 | `_iso` (xorriso) reproducibility | accepted as non-reproducible | upstream marks it TODO |
