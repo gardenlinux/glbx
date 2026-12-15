@@ -13,6 +13,7 @@
 package signing
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -113,8 +114,18 @@ func (b *keyFileBackend) Sign(digest []byte, hashAlgo string) ([]byte, error) {
 		s.FillBytes(out[b.coordSz:])
 		return out, nil
 	}
+	// PKCS#11 CKM_RSA_PKCS hands over the DER DigestInfo (what OpenSSL's
+	// pkcs11 provider sends when the token offers only raw RSA PKCS#1 v1.5);
+	// a bare SHA-256 digest is wrapped here. Both yield the same signature.
+	if len(digest) == len(sha256DigestInfoPrefix)+sha256.Size && bytes.HasPrefix(digest, sha256DigestInfoPrefix) {
+		digest = digest[len(sha256DigestInfoPrefix):]
+	}
 	return rsa.SignPKCS1v15(nil, b.rsa, crypto.SHA256, digest)
 }
+
+// sha256DigestInfoPrefix is the DER DigestInfo header for SHA-256
+// (RFC 8017 §9.2, note 1).
+var sha256DigestInfoPrefix = []byte{0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20}
 
 // signECDSADeterministic signs digest with an RFC 6979 nonce. Because glbx owns
 // both the signer here and the kernel's verifier, the signature only needs to be

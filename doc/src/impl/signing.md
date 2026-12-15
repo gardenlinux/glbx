@@ -200,7 +200,11 @@ precomputes the `PublicKeyResponse`:
 `Certificate()` returns the DER bytes read from the PEM cert at construction.
 `Sign` accepts only `sha256` (any other hash is an error) and branches on key
 type. For RSA it is a direct `rsa.SignPKCS1v15`, which is deterministic by
-construction — no nonce. For EC it is the interesting case.
+construction — no nonce. The RSA input may be the bare SHA-256 digest or the DER
+`DigestInfo` (the SHA-256 header plus digest): OpenSSL's pkcs11 provider signs
+through `CKM_RSA_PKCS`, the only RSA mechanism the module advertises, by sending
+the `DigestInfo`, so the header is stripped and both forms give the same
+signature. For EC it is the interesting case.
 
 ### Deterministic ECDSA via RFC 6979
 

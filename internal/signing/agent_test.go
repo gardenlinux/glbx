@@ -56,6 +56,13 @@ func TestServeSignDeterministicAndValid(t *testing.T) {
 			if !verify(pub, digest[:], sig1) {
 				t.Fatalf("%s: signature does not verify", kt)
 			}
+			if kt == "rsa" {
+				// CKM_RSA_PKCS callers send the DER DigestInfo instead.
+				di := append(append([]byte{}, sha256DigestInfoPrefix...), digest[:]...)
+				if sig3 := callSign(t, sock, di); string(sig3) != string(sig1) {
+					t.Fatalf("rsa: DigestInfo input signs differently from the bare digest")
+				}
+			}
 			if got := callCert(t, sock); string(got) != string(certDER) {
 				t.Fatalf("%s: certificate over socket does not match", kt)
 			}
