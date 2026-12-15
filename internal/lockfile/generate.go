@@ -85,7 +85,11 @@ func Generate(cfg Config) (*Result, error) {
 			return nil, fmt.Errorf("fetch binary index (%s): %w", arch, err)
 		}
 
-		roots := buildResolverRoots(buildDeps, idx, arch, buildYML.BuildProfiles)
+		archYML, err := buildYML.ForArch(arch)
+		if err != nil {
+			return nil, fmt.Errorf("build.yml (%s): %w", arch, err)
+		}
+		roots := buildResolverRoots(buildDeps, idx, arch, archYML.BuildProfiles)
 
 		packages, err := resolveAndFetch(cfg.Ctx, cfg.Store, l, idx, roots, arch, cfg.RepoURL)
 		if err != nil {

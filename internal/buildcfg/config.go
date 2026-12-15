@@ -95,13 +95,20 @@ func ValidateToolingBuildYML(b BuildYML) error {
 }
 
 // ForArch returns a copy of b with every architecture-qualified list entry
-// (build_depends, runtime_depends and lockfile_deps values) resolved for arch:
+// (build_profiles, build_options, build_depends, runtime_depends and
+// lockfile_deps values) resolved for arch:
 // entries that do not apply are dropped and the qualifier is stripped from the
 // rest. Every consumer of those lists goes through this, so no raw qualifier
 // ever reaches package resolution.
 func (b BuildYML) ForArch(arch string) (BuildYML, error) {
 	out := b
 	var err error
+	if out.BuildProfiles, err = FilterArch(b.BuildProfiles, arch); err != nil {
+		return BuildYML{}, fmt.Errorf("build_profiles: %w", err)
+	}
+	if out.BuildOptions, err = FilterArch(b.BuildOptions, arch); err != nil {
+		return BuildYML{}, fmt.Errorf("build_options: %w", err)
+	}
 	if out.BuildDepends, err = FilterArch(b.BuildDepends, arch); err != nil {
 		return BuildYML{}, fmt.Errorf("build_depends: %w", err)
 	}

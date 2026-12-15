@@ -392,7 +392,7 @@ func (s *DebianPkgBuild) runBuildInContainer(ctx context.Context, cont *containe
 	execIn(ctx, cont, rootEnv, nil, "/", "chown", "-R", "1000:1000", "/src")
 
 	srcPath := "/src/" + s.Name
-	buildCfg, err := buildcfg.LoadBuildYML(s.PkgDir)
+	buildCfg, err := buildcfg.LoadBuildYMLForArch(s.PkgDir, s.Arch)
 	if err != nil {
 		return fmt.Errorf("load build.yml: %w", err)
 	}

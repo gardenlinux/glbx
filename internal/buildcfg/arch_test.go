@@ -80,7 +80,9 @@ func TestFilterArch(t *testing.T) {
 
 func TestBuildYMLForArch(t *testing.T) {
 	b := BuildYML{
-		BuildDepends: []string{"x:x-dev [amd64]", "y:y-dev"},
+		BuildProfiles: []string{"nocheck", "pkg.x.x86-only [amd64]", "pkg.x.aarch64-only [arm64]"},
+		BuildOptions:  []string{"nocheck", "parallel=1 [!arm64]"},
+		BuildDepends:  []string{"x:x-dev [amd64]", "y:y-dev"},
 		RuntimeDepends: map[string][]string{
 			"binutils": {"binutils:binutils-common", "binutils:binutils-x86-64-linux-gnu [amd64]", "binutils:binutils-aarch64-linux-gnu [arm64]"},
 		},
@@ -89,6 +91,12 @@ func TestBuildYMLForArch(t *testing.T) {
 	got, err := b.ForArch("arm64")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if want := []string{"nocheck", "pkg.x.aarch64-only"}; !reflect.DeepEqual(got.BuildProfiles, want) {
+		t.Errorf("BuildProfiles = %v, want %v", got.BuildProfiles, want)
+	}
+	if want := []string{"nocheck"}; !reflect.DeepEqual(got.BuildOptions, want) {
+		t.Errorf("BuildOptions = %v, want %v", got.BuildOptions, want)
 	}
 	if want := []string{"y:y-dev"}; !reflect.DeepEqual(got.BuildDepends, want) {
 		t.Errorf("BuildDepends = %v, want %v", got.BuildDepends, want)
