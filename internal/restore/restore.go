@@ -263,6 +263,14 @@ func collectItems(confRoot, arch string) ([]item, error) {
 		}
 	}
 
+	// The legacy-builder configure and image tooling locks.
+	for _, phase := range []string{"configure", "image"} {
+		lock := filepath.Join(confRoot, buildcfg.LegacyDir, "tooling", phase, "tooling-deps.yml")
+		if err := collectLock(lock, "legacy-builder/"+phase); err != nil {
+			return nil, err
+		}
+	}
+
 	return items, nil
 }
 

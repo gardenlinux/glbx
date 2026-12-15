@@ -73,10 +73,12 @@ func cmdBuildCheckReproducible(args []string) error {
 		Store:      store,
 		StubPath:   *stubPath,
 		ScratchDir: scratchDir(*cacheDir),
+		ExtraKeys:  flagKeys(target),
 	})
 	if err != nil {
 		return fmt.Errorf("build graph: %w", err)
 	}
+	canonicalizeKeys(graphResult, target)
 	graph := graphResult.Graph
 	if err := graph.Build(); err != nil {
 		return fmt.Errorf("build graph: %w", err)

@@ -136,10 +136,12 @@ func cmdPublish(args []string) error {
 			Store:      store,
 			StubPath:   stubPath,
 			ScratchDir: scratchDir(storeDir),
+			ExtraKeys:  flagKeys(&target),
 		})
 		if err != nil {
 			return publishPlan{}, fmt.Errorf("build graph: %w", err)
 		}
+		canonicalizeKeys(graph, &target)
 
 		if target != "" {
 			blobs, aliases, manifest, err := graph.BuiltOutputsFor(store, target)

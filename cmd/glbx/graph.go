@@ -71,10 +71,12 @@ func cmdGraph(args []string) error {
 		Store:      store,
 		StubPath:   *stubPath,
 		ScratchDir: scratchDir(*cacheDir),
+		ExtraKeys:  flagKeys(inputs),
 	})
 	if err != nil {
 		return fmt.Errorf("build graph: %w", err)
 	}
+	canonicalizeKeys(graphResult, inputs)
 
 	if *inputs != "" {
 		return printInputBlobs(graphResult, store, *inputs)

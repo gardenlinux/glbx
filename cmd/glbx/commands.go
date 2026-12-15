@@ -30,6 +30,7 @@ func cmdLockfile(args []string) error {
 		fmt.Fprintln(os.Stderr, "  tooling-pkg:<name>    the build-tooling lock for an images.d/tooling/ package")
 		fmt.Fprintln(os.Stderr, "  rootfs                the image configuration-tooling lock")
 		fmt.Fprintln(os.Stderr, "  image-type:<name>     an image type's assembly-tooling lock")
+		fmt.Fprintln(os.Stderr, "  legacy-builder:configure|image  a legacy-builder tooling lock (rootfs Layer 1 | disk assembly container)")
 		fmt.Fprintln(os.Stderr, "  debian:<name>         the plain Debian lock, directly")
 		fmt.Fprintln(os.Stderr, "  debian-kernel:<name>  the kernel lock, directly")
 		fmt.Fprintln(os.Stderr, "\nflags:")

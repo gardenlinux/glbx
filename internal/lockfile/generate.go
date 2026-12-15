@@ -431,6 +431,9 @@ type ImageTypeConfig struct {
 	Cookie     string
 	TypeName   string   // images.d/<TypeName>/
 	ExtraRoots []string // debian_tooling names
+	// DepsPath overrides the lock path (default
+	// images.d/<TypeName>/tooling-deps.yml under OutputDir).
+	DepsPath string
 
 	SnapshotBase string
 }
@@ -443,6 +446,9 @@ func GenerateImageType(cfg ImageTypeConfig) (*Result, error) {
 	applyRepoDefaults(&cfg.RepoURL, &cfg.Dist, &cfg.Ctx)
 	cfg.Arches = defaultArches(cfg.Arches)
 	depsPath := filepath.Join(cfg.OutputDir, "images.d", cfg.TypeName, "tooling-deps.yml")
+	if cfg.DepsPath != "" {
+		depsPath = cfg.DepsPath
+	}
 	return generateToolingLock(toolingLockConfig{
 		Ctx:          cfg.Ctx,
 		Store:        cfg.Store,

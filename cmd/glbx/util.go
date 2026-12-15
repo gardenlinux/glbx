@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/gardenlinux/glbx/internal/build"
 	"github.com/gardenlinux/glbx/internal/buildcfg"
 	"github.com/gardenlinux/glbx/internal/log"
 	"github.com/gardenlinux/glbx/internal/objstore"
@@ -178,4 +180,30 @@ func rootContextStderr(c log.Component) (context.Context, *log.Logger) {
 	ctx := log.WithTarget(context.Background(), log.NewStderrConsoleTarget())
 	objstore.SetLogger(log.From(ctx, log.Fetch))
 	return ctx, log.From(ctx, c)
+}
+
+// flagKeys returns the non-empty values of key-valued flags, for
+// GraphConfig.ExtraKeys (legacy-builder nodes exist only when named).
+func flagKeys(flags ...*string) []string {
+	var keys []string
+	for _, f := range flags {
+		if f != nil && *f != "" {
+			keys = append(keys, *f)
+		}
+	}
+	return keys
+}
+
+// canonicalizeKeys rewrites each key flag naming a non-canonical
+// legacy-builder cname to its canonical key, saying so on stderr.
+func canonicalizeKeys(gr *build.GraphResult, flags ...*string) {
+	for _, f := range flags {
+		if f == nil {
+			continue
+		}
+		if canon, ok := gr.Canonical[*f]; ok {
+			fmt.Fprintf(os.Stderr, "using canonical key %s\n", canon)
+			*f = canon
+		}
+	}
 }
