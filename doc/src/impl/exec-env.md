@@ -97,7 +97,11 @@ with `unix.ParseUnixRights`, wrapping each in a fresh `*os.File`. **The caller o
 any returned descriptors and must close them.** The server side
 (`Server.Serve` in `server.go`) is symmetric but sizes its receive buffer for 253
 fds — the practical per-message kernel limit — because an `Exec` request may carry
-a whole set of stdio-plus-extra descriptors in one shot.
+a whole set of stdio-plus-extra descriptors in one shot. Both ends receive with
+`MSG_CMSG_CLOEXEC`, so a passed descriptor never leaks into a process forked
+concurrently (children get descriptors only through `os/exec`, which dups them).
+A leaked write descriptor would, for example, make exec of a file just written
+through `FuncOpen` fail with `ETXTBSY` while an unrelated child holds it open.
 
 Ownership is handled carefully on the error path. If the server returns a non-empty
 `Error`, `Call` closes any descriptors that came back before wrapping and returning
