@@ -216,4 +216,5 @@ checkout, legacy nodes of the default set included.
 | `fake_xattr`, `chcon`, `/native_bin` qemu-user | not needed / not supported | real xattrs on a userns tmpfs; native per-arch builds |
 | `khost`, `sapmachine` (apt-get from third-party repos in `exec.late`), `pythonDev` (`pip install` from PyPI in `exec.config`) | unsupported (they fail); their flavors are not in the default set | unpinned network fetches contradict from-source; no apt |
 | bare flavors (`bare_flavors`, `unbase_oci`) | out of scope | not feature-driven |
+| `_iso` on arm64 (installs the x86 `isolinux` boot files, an `Architecture: all` package Debian builds on amd64) | not in the default set | every arch builds its packages on its own, and the syslinux source builds only on x86 |
 | packages GL wants that are not built | explicit `skip` list; anything else is an error | loud failure for arbitrary cnames |
