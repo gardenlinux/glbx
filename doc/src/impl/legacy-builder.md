@@ -294,3 +294,12 @@ namespace first (files may be owned by subordinate ids).
   `builder.requires`, an ext4 `fstab` through the built-in raw path and a
   `convert.qcow2`; it checks outputs, content, canonicalization, and that an
   image-phase edit leaves the rootfs identity (and cache) untouched.
+- Functional checks against real flavors (manual, outside `make test`):
+  - `glbx build --check-reproducible --report r.json` over the `flavors.yml` set;
+  - `run-vm.sh legacy-builder-disk:<cname>:<arch>` in the config repo boots a disk
+    (secure boot with the enrolled dev keys and a swtpm for `_trustedboot`,
+    `BIOS=1` for the syslinux path);
+  - Garden Linux's own test suite in chroot mode: build its test distribution
+    (`make -f util/build.makefile dist-<arch>` in a copy of `gardenlinux/tests`),
+    decompress the rootfs `.tar.gz` and run
+    `util/run_chroot.sh .build <cname>-<arch>-untagged-local.tar` as root.

@@ -183,6 +183,7 @@ scrub logs, caches and machine ids; dracut runs `--reproducible`).
 | `.artifacts`, `.log` files, `.build` symlinks | `--list-outputs` / `--view-logs` | engine-native |
 | package name lookup | `alias` wins over an exact name | an alias is a deliberate override (the kernel metas exist locally but are stand-ins) |
 | GL kernel packages ship `/boot/vmlinuz-<kver>` | the from-source kernel ships it under `/usr/lib/modules/<kver>/`; after pass 2 the rootfs build installs the classic `/boot/{vmlinuz,config,System.map}-<kver>` copies (no kernel hooks, as with `INITRD=No`) | features glob `/boot/vmlinuz-*` |
+| Garden Linux's own kernel build (its kernel config) | the config repo's kernel package, mapped through `alias` | package content belongs to the config repo; checks on kernel options (e.g. GL's `CONFIG_MAGIC_SYSRQ`/`CONFIG_BTRFS` tests) follow that package's config |
 | `gzip` in the required set | skipped (not built locally); the configure tooling provides it while scripts run | no local build |
 | `exec.post` in the builder container | in the configure container, `$1` = non-recursive bind of the root | saves a container and a lock; GL scripts need only coreutils, openssl, mount, chroot, setfiles |
 | `exec.early` sees only bootstrap files | also sees the pass-2 payload (unpacked, unconfigured) | one Layer 0; only `server/exec.early` exists and is unaffected |
