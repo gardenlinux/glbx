@@ -169,6 +169,17 @@ and directory-hash signedness, mkfat32, mv-data), and drops dpkg's own install l
 Everything else is the features' job, as in the builder (GL's cleanup features
 scrub logs, caches and machine ids; dracut runs `--reproducible`).
 
+## Store footprint
+
+Every flavor stores its compressed rootfs plus every disk format of its image
+plan, per architecture: roughly 1–3 GiB per flavor, and more for formats that
+are not sparse (azure's fixed 4 GiB VHD next to its raw makes about 6 GiB). That
+is why `legacy-builder/flavors.yml` is a curated subset (one flavor per platform
+plus the boot variants) and not the full Garden Linux flavor matrix. Outputs of
+flavors or edits no longer in the current graph are reclaimed with
+`glbx cache gc` (`--dry-run` first): the keep-set is computed from the current
+checkout, legacy nodes of the default set included.
+
 ## Omissions and divergences
 
 | builder behavior | compat mode | why |
