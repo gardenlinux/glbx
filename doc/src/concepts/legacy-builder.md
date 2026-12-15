@@ -175,8 +175,9 @@ scrub logs, caches and machine ids; dracut runs `--reproducible`).
 Where a Garden Linux feature was not reproducible, the config repo fixes the
 feature itself, unconditionally (so the old builder benefits too): a fixed
 dracut temp path in `_legacy`, a pinned EROFS cpio in `_usi`, the vmdk descriptor
-CID (`openstack`, `vmware`), normalized ova members (`vmware`), and the VHD
-footer's timestamp and UUID (`azure`). `glbx build --check-reproducible` over the
+CID (`openstack`, `vmware`), normalized ova members (`vmware`), the VHD
+footer's timestamp and UUID (`azure`), the squashfs checksum cpio appended to
+the PXE initrd (`_pxe`, `_bfpxe`), and the ISO's file times (`_iso`). `glbx build --check-reproducible` over the
 legacy nodes of the default flavor set matches on every node.
 
 ## Store footprint
@@ -216,4 +217,3 @@ checkout, legacy nodes of the default set included.
 | `khost`, `sapmachine` (apt-get from third-party repos in `exec.late`), `pythonDev` (`pip install` from PyPI in `exec.config`) | unsupported (they fail); their flavors are not in the default set | unpinned network fetches contradict from-source; no apt |
 | bare flavors (`bare_flavors`, `unbase_oci`) | out of scope | not feature-driven |
 | packages GL wants that are not built | explicit `skip` list; anything else is an error | loud failure for arbitrary cnames |
-| `_iso` (xorriso) reproducibility | accepted as non-reproducible | upstream marks it TODO |
