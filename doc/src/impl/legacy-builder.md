@@ -276,7 +276,8 @@ namespace first (files may be owned by subordinate ids).
   staged file lists with their hashes. It is the `parse_features` equivalent and
   the quickest way to debug a cname.
 - `glbx lockfile legacy-builder:configure|legacy-builder:image [--architectures …]`.
-- `glbx restore-inputs`/`restore` collect both tooling locks.
+- `internal/restore` (behind `glbx restore-cache`, `cache` input listing and `publish`'s
+  input set) collects both tooling locks.
 
 ## Tests
 
