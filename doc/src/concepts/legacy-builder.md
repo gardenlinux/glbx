@@ -168,6 +168,12 @@ identity, uses reproducible image helpers (patched mke2fs with pinned inode time
 and directory-hash signedness, mkfat32, mv-data), and drops dpkg's own install logs.
 Everything else is the features' job, as in the builder (GL's cleanup features
 scrub logs, caches and machine ids; dracut runs `--reproducible`).
+Where a Garden Linux feature was not reproducible, the config repo fixes the
+feature itself, unconditionally (so the old builder benefits too): a fixed
+dracut temp path in `_legacy`, a pinned EROFS cpio in `_usi`, the vmdk descriptor
+CID (`openstack`, `vmware`), normalized ova members (`vmware`), and the VHD
+footer's timestamp and UUID (`azure`). `glbx build --check-reproducible` over the
+legacy nodes of the default flavor set matches on every node.
 
 ## Store footprint
 
