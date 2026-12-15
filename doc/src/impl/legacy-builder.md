@@ -25,8 +25,8 @@ legacy-builder/
   flavors.yml         default build set: [<cname>-<arch>, ...]
   features/           mirrored features (+ builder.requires, compat branches)
   requirements.defs   mirrored
-  cert/               public material, staged as /builder/cert
-  keys/               private keys, never staged (named by config.yml signing)
+  cert/               certificates, .auth/.der, GUID.txt; staged as /builder/cert
+                      without its *.key files (read only by the signing service)
   helpers/            staged as /builder/image.d (uuid_hash, makedisk)
   tooling/configure/  conf.yml + tooling-deps.yml: Layer 1 during configure
   tooling/image/      conf.yml + tooling-deps.yml: the image-phase container
@@ -40,7 +40,7 @@ packages:
   alias: { dnsutils: bind9-dnsutils, linux-image-cloud-amd64: "linux:linux-image-…" }
   skip:  [ "apt # no apt in glbx images", "isolinux [arm64] # reason" ]
 signing:                                          # build.yml schema, paths relative to legacy-builder/
-  - { key_name: secureboot-db, private_key_file: keys/secureboot.db.key, cert_file: cert/secureboot.db.crt }
+  - { key_name: secureboot-db, private_key_file: cert/secureboot.db.key, cert_file: cert/secureboot.db.crt }
 tempfs_size: 4G                                   # default 4G
 ```
 
@@ -258,6 +258,10 @@ host `tar -x --same-owner --same-permissions` run in the mount namespace, binds 
 host scratch at `.build`, and remounts the tmpfs read-only. The scratch lives under
 `<cache>/tmp/glbx-legacy-*` (on disk, not RAM) and is removed through the mount
 namespace first (files may be owned by subordinate ids).
+
+`staticTrees` builds the `cert/`, `helpers/` and `requirements.defs` trees once per
+set; the `cert/` tree drops every `*.key` (`StagedTree.DropFiles`) before it is
+hashed or staged.
 
 ## Environment
 

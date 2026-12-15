@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -142,6 +143,19 @@ func hashFileContent(p string) ([32]byte, error) {
 	}
 	copy(out[:], h.Sum(nil))
 	return out, nil
+}
+
+// DropFiles removes every non-directory entry whose base name matches
+// pattern (path.Match syntax), so it is neither hashed nor staged.
+func (s *StagedTree) DropFiles(pattern string) {
+	for rel, e := range s.entries {
+		if e.Kind == KindDir {
+			continue
+		}
+		if ok, _ := path.Match(pattern, base(rel)); ok {
+			delete(s.entries, rel)
+		}
+	}
 }
 
 // Entries returns every entry in path order (parents before children).

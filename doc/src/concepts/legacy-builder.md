@@ -119,10 +119,12 @@ Patterns are `<placeholder>/<glob>` with `{self}`, `{included_features}` or
 and matching nothing is fine. The same ordered list of staged entries is hashed
 (dirhash semantics) and written into the sandbox, so nothing else can leak in.
 
-The other staged inputs follow the same rule: `cert/` (public material only,
-`/builder/cert`, both phases), `helpers/` (`/builder/image.d`, image phase) and
-`requirements.defs` (`/builder/requirements.defs`, image phase). Private keys live
-in `keys/` and are never staged.
+The other staged inputs follow the same rule: `cert/` (`/builder/cert`, both
+phases), `helpers/` (`/builder/image.d`, image phase) and `requirements.defs`
+(`/builder/requirements.defs`, image phase). As in Garden Linux, `cert/` holds a
+certificate's private key next to it (`<name>.key` beside `<name>.crt`); every
+`*.key` is dropped from the staged tree, so private keys are read only by the
+host-side signing service and never enter a sandbox or an identity.
 
 ## Fold effects, not files
 

@@ -165,3 +165,40 @@ func TestRequiresValidation(t *testing.T) {
 		t.Error("glob semantics")
 	}
 }
+
+func TestStagedTreeDropFiles(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{"a.crt": "crt", "a.key": "key", "sub/b.key": "key"} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("../elsewhere.key", filepath.Join(dir, "c.key")); err != nil {
+		t.Fatal(err)
+	}
+	full, err := NewStagedTree(dir, []string{"."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	full.DropFiles("*.key")
+	only, err := NewStagedTree(dir, []string{"a.crt", "sub"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	only.DropFiles("*.key")
+	for _, rel := range []string{"a.key", "c.key", "sub/b.key"} {
+		if full.Has(rel) {
+			t.Errorf("%s still staged", rel)
+		}
+	}
+	if !full.Has("a.crt") || !full.Has("sub") {
+		t.Errorf("non-key entries dropped: %v", full.Paths())
+	}
+	if full.Hash() != only.Hash() {
+		t.Errorf("dropped keys still affect the hash")
+	}
+}

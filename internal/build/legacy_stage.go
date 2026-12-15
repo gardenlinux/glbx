@@ -39,6 +39,10 @@ func (ls *LegacySet) staticTrees() (*legacyTrees, error) {
 	if err != nil {
 		return nil, fmt.Errorf("legacy-builder/cert: %w", err)
 	}
+	// Private keys (<name>.key next to <name>.crt, as in Garden Linux's cert/)
+	// are read only by the host-side signing service; they never enter a sandbox
+	// or an identity.
+	cert.DropFiles("*.key")
 	helpers, err := features.NewStagedTree(filepath.Join(ls.dir, "helpers"), []string{"."})
 	if err != nil {
 		return nil, fmt.Errorf("legacy-builder/helpers: %w", err)
