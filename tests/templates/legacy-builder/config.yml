@@ -1,0 +1,11 @@
+# Legacy-builder compat configuration for the e2e test: a tiny synthetic
+# feature tree over the test's package set.
+bootstrap:
+  - base-files
+  - base-passwd
+  - bash
+  - coreutils
+
+packages:
+  skip:
+    - "e2e-not-built # exercises the skip list"

@@ -1,0 +1,2 @@
+# <file system>    <dir>        <type>    <options>        <makeimg args>
+LABEL=ROOT         /            ext4      rw,errors=remount-ro

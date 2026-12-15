@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+rootfs="$1"
+echo "post" > "$rootfs/etc/e2e/post"
+rm -rf "$rootfs/var/log/"*

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# makedisk <rootfs> <img>: assemble a GPT disk image from partition files.
+#
+# stdin: one partition per line, tab separated:
+#   <part_uuid> <type> <size MiB> <syslinux 0|1> <file> <label>
+# A minimal variant of Garden Linux's helper for the e2e test: partitions are
+# copied in with dd (no syslinux support). The disk GUID is $DISK_UUID.
+set -Eeufo pipefail
+exec 1>&2
+
+rootfs="$1"
+img="$2"
+[ ! -e "$img" ]
+
+table="$(cat)"
+total=2
+while IFS=$'\t' read -r part_uuid type size syslinux file label; do
+	total=$((total + size))
+	[ "$syslinux" != 1 ] || { echo "syslinux not supported"; exit 1; }
+done <<< "$table"
+truncate -s "${total}MiB" "$img"
+
+{
+	echo "label: gpt"
+	echo "label-id: $DISK_UUID"
+	while IFS=$'\t' read -r part_uuid type size syslinux file label; do
+		line="uuid=$part_uuid;type=$type;size=${size}MiB"
+		[ -z "$label" ] || line+=";name=$label"
+		echo "$line"
+	done <<< "$table"
+} | sfdisk --no-reread --no-tell-kernel "$img"
+
+dump="$(sfdisk -d "$img")"
+while IFS=$'\t' read -r part_uuid type size syslinux file label; do
+	entry="$(grep -iF "uuid=$part_uuid" <<< "$dump")"
+	start="$(sed -n 's/.*start= *\([0-9]*\).*/\1/p' <<< "$entry")"
+	dd if="$file" of="$img" bs=1M seek="$((start * 512))" oflag=seek_bytes conv=notrunc,sparse status=none
+	rm -f "$file"
+done <<< "$table"
