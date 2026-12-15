@@ -1,0 +1,5 @@
+# GL-TESTCOV-_kdump-service-kdump-tools-enable
+kdump-tools
+makedumpfile
+binutils
+jq

@@ -1,0 +1,18 @@
+ethtool
+fdisk
+lvm2
+dosfstools
+efibootmgr
+efitools
+ipmitool
+pciutils
+usbutils
+numactl
+# GL-TESTCOV-metal-service-mdmonitor-oneshot-timer-enable
+mdadm
+hdparm
+# GL-TESTCOV-metal-service-smartmontools-enable
+smartmontools
+frr
+linux-image-$arch
+tpm2-tools

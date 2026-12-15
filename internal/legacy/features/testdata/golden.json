@@ -1,0 +1,1466 @@
+[
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "ali-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,ali,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "ali"
+  },
+  "target": "ali-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "ali-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,ali,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "ali"
+  },
+  "target": "ali-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "aws-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "aws-gardener_fips_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_legacy,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener",
+   "flags": "_fips,_fwcfg,_legacy,_prod,_slim",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_fips_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-gardener_fips_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_legacy,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener",
+   "flags": "_fips,_fwcfg,_legacy,_prod,_slim",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_fips_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "aws-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "aws-gardener_fips_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fips,_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_fips_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-gardener_fips_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fips,_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_fips_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "aws-gardener_prod_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-gardener_prod_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "aws-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "azure-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "azure-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "azure-gardener_fips_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_legacy,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener",
+   "flags": "_fips,_fwcfg,_legacy,_prod,_slim",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_fips_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "azure-gardener_fips_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_legacy,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener",
+   "flags": "_fips,_fwcfg,_legacy,_prod,_slim",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_fips_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "azure-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "azure-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "azure-gardener_fips_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fips,_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_fips_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "azure-gardener_fips_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fips,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fips,_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_fips_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "azure-gardener_prod_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "azure-gardener_prod_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "azure-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "azure-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,azure,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "azure"
+  },
+  "target": "azure-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-libc"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-libc"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-nodejs"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-nodejs"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-python"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-python"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-sapmachine"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature bare not found"
+  },
+  "target": "bare-sapmachine"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "container",
+   "elements": "base",
+   "features": "_archgrouped,_slim,base,container",
+   "flags": "_archgrouped,_slim",
+   "platforms": "container"
+  },
+  "target": "container"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "container",
+   "elements": "base",
+   "features": "_archgrouped,_slim,base,container",
+   "flags": "_archgrouped,_slim",
+   "platforms": "container"
+  },
+  "target": "container"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "container-pythonDev",
+   "elements": "python,pythonDev,base",
+   "features": "python,pythonDev,_archgrouped,_slim,base,container",
+   "flags": "_archgrouped,_slim",
+   "platforms": "container"
+  },
+  "target": "container-pythonDev"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "container-pythonDev",
+   "elements": "python,pythonDev,base",
+   "features": "python,pythonDev,_archgrouped,_slim,base,container",
+   "flags": "_archgrouped,_slim",
+   "platforms": "container"
+  },
+  "target": "container-pythonDev"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "gcp-gardener_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "gcp-gardener_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "gcp-gardener_fips_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fips,_fwcfg,_legacy,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener",
+   "flags": "_fips,_fwcfg,_legacy,_prod,_slim",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_fips_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "gcp-gardener_fips_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fips,_fwcfg,_legacy,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener",
+   "flags": "_fips,_fwcfg,_legacy,_prod,_slim",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_fips_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "gcp-gardener_prod_usi",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "gcp-gardener_prod_usi",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "gcp-gardener_fips_prod_usi",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fips,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fips,_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_fips_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "gcp-gardener_fips_prod_usi",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fips,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fips,_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_fips_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "gcp-gardener_prod_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "gcp-gardener_prod_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "gcp-gardener_prod_tpm2_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "gcp-gardener_prod_tpm2_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,gcp,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "gcp"
+  },
+  "target": "gcp-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "gdch-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,gdch,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "gdch"
+  },
+  "target": "gdch-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "gdch-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,gdch,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "gdch"
+  },
+  "target": "gdch-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm_prod",
+   "elements": "firewall,log,ssh,base,server,cloud",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_legacy,_prod,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm_prod",
+   "elements": "firewall,log,ssh,base,server,cloud",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_legacy,_prod,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-gardener_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_legacy,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-gardener_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_legacy,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-gardener_prod_usi",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_nocrypt,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_ignite,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-gardener_prod_usi",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_nocrypt,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_ignite,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-gardener_prod_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_ephemeral,_fwcfg,_ignite,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_ignite,_prod,_slim,_usi,_trustedboot",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-gardener_prod_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_ephemeral,_fwcfg,_ignite,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_ignite,_prod,_slim,_usi,_trustedboot",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-gardener_prod_tpm2_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_ignite,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-gardener_prod_tpm2_trustedboot",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_ignite,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "kvm"
+  },
+  "target": "kvm-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-disaSTIGmedium_prod",
+   "elements": "disaSTIGlow,firewall,log,ssh,disaSTIGmedium,base,server,cloud",
+   "features": "disaSTIGlow,firewall,log,ssh,disaSTIGmedium,_fwcfg,_ignite,_legacy,_prod,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm_prod-disaSTIGmedium"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-disaSTIGmedium_prod",
+   "elements": "disaSTIGlow,firewall,log,ssh,disaSTIGmedium,base,server,cloud",
+   "features": "disaSTIGlow,firewall,log,ssh,disaSTIGmedium,_fwcfg,_ignite,_legacy,_prod,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm_prod-disaSTIGmedium"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal-gardener_prod",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal-gardener_prod",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal-capi",
+   "elements": "log,ssh,base,server,chost,khost,capi,metal",
+   "features": "log,ssh,_fwcfg,_ignite,_legacy,_pxe,_slim,base,server,chost,khost,capi,metal,baremetal",
+   "flags": "_fwcfg,_ignite,_legacy,_pxe,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-capi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal-capi",
+   "elements": "log,ssh,base,server,chost,khost,capi,metal",
+   "features": "log,ssh,_fwcfg,_ignite,_legacy,_pxe,_slim,base,server,chost,khost,capi,metal,baremetal",
+   "flags": "_fwcfg,_ignite,_legacy,_pxe,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-capi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal-gardener_prod_usi",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal-gardener_prod_usi",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal-gardener_prod_trustedboot",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal-gardener_prod_trustedboot",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal-gardener_prod_tpm2_trustedboot",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal-gardener_prod_tpm2_trustedboot",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_prod,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal_autoinstall_iso",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_install,_autoinstall,_iso,_legacy,_slim,base,server,metal,baremetal",
+   "flags": "_fwcfg,_install,_autoinstall,_iso,_legacy,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal_iso_autoinstall"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal_autoinstall_iso",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_install,_autoinstall,_iso,_legacy,_slim,base,server,metal,baremetal",
+   "flags": "_fwcfg,_install,_autoinstall,_iso,_legacy,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal_iso_autoinstall"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal_pxe",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_legacy,_pxe,_selinux,_slim,base,server,metal,baremetal",
+   "flags": "_fwcfg,_ignite,_legacy,_pxe,_selinux,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal_pxe"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal_pxe",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_legacy,_pxe,_selinux,_slim,base,server,metal,baremetal",
+   "flags": "_fwcfg,_ignite,_legacy,_pxe,_selinux,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal_pxe"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal_autoinstall_pxe",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_install,_autoinstall,_legacy,_pxe,_selinux,_slim,base,server,metal,baremetal",
+   "flags": "_fwcfg,_ignite,_install,_autoinstall,_legacy,_pxe,_selinux,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal_pxe_autoinstall"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal_autoinstall_pxe",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_install,_autoinstall,_legacy,_pxe,_selinux,_slim,base,server,metal,baremetal",
+   "flags": "_fwcfg,_ignite,_install,_autoinstall,_legacy,_pxe,_selinux,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal_pxe_autoinstall"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal-vhost",
+   "elements": "firewall,log,ssh,base,server,metal,vhost",
+   "features": "firewall,log,ssh,_fwcfg,_legacy,_selinux,_slim,base,server,metal,baremetal,vhost",
+   "flags": "_fwcfg,_legacy,_selinux,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-vhost"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal-vhost",
+   "elements": "firewall,log,ssh,base,server,metal,vhost",
+   "features": "firewall,log,ssh,_fwcfg,_legacy,_selinux,_slim,base,server,metal,baremetal,vhost",
+   "flags": "_fwcfg,_legacy,_selinux,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-vhost"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "baremetal-gardener_pxe",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_legacy,_pxe,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_pxe,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_pxe"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "baremetal-gardener_pxe",
+   "elements": "log,sap,ssh,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_legacy,_pxe,_slim,base,server,metal,baremetal,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_pxe,_slim",
+   "platforms": "baremetal"
+  },
+  "target": "baremetal-gardener_pxe"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "openstack-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "openstack-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "openstack-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "openstack-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "openstack-gardener_prod_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "openstack-gardener_prod_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_ephemeral,_fwcfg,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_prod,_slim,_usi,_trustedboot",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "openstack-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "openstack-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,multipath,iscsi,nvme,gardener,openstackCloud,openstack,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener_prod_tpm2_trustedboot"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "openstack-gardener-metal_prod",
+   "elements": "cloudInit,log,sap,ssh,openstackMetal,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_nvidia,openstackMetal,_prod,_slim,base,server,openstack,metal,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_nvidia,_prod,_slim",
+   "platforms": "openstack"
+  },
+  "target": "openstack-metal-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "openstack-gardener-metal_prod",
+   "elements": "cloudInit,log,sap,ssh,openstackMetal,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_nvidia,openstackMetal,_prod,_slim,base,server,openstack,metal,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_nvidia,_prod,_slim",
+   "platforms": "openstack"
+  },
+  "target": "openstack-metal-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "openstack-gardener-metal_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,openstackMetal,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_nvidia,openstackMetal,_prod,_slim,base,server,openstack,metal,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_nvidia,_prod,_slim,_unsigned,_usi",
+   "platforms": "openstack"
+  },
+  "target": "openstack-metal-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "openstack-gardener-metal_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,openstackMetal,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_nvidia,openstackMetal,_prod,_slim,base,server,openstack,metal,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_nvidia,_prod,_slim,_unsigned,_usi",
+   "platforms": "openstack"
+  },
+  "target": "openstack-metal-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "stackit-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,stackit,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "stackit"
+  },
+  "target": "stackit-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "stackit-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_legacy,_prod,_slim,base,server,cloud,stackit,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_legacy,_prod,_slim",
+   "platforms": "stackit"
+  },
+  "target": "stackit-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "stackit-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,stackit,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "stackit"
+  },
+  "target": "stackit-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "stackit-gardener_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_prod,_slim,base,server,cloud,stackit,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_prod,_slim,_unsigned,_usi",
+   "platforms": "stackit"
+  },
+  "target": "stackit-gardener_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "vmware-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_ignite,_legacy,_prod,_slim,base,server,cloud,vmware,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_slim",
+   "platforms": "vmware"
+  },
+  "target": "vmware-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "vmware-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_ignite,_legacy,_prod,_slim,base,server,cloud,vmware,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_slim",
+   "platforms": "vmware"
+  },
+  "target": "vmware-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "lima",
+   "elements": "cloudInit,log,ssh,base,server,cloud",
+   "features": "cloudInit,log,ssh,_fwcfg,_legacy,_slim,base,server,cloud,lima",
+   "flags": "_fwcfg,_legacy,_slim",
+   "platforms": "lima"
+  },
+  "target": "lima"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "lima",
+   "elements": "cloudInit,log,ssh,base,server,cloud",
+   "features": "cloudInit,log,ssh,_fwcfg,_legacy,_slim,base,server,cloud,lima",
+   "flags": "_fwcfg,_legacy,_slim",
+   "platforms": "lima"
+  },
+  "target": "lima"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature  not found"
+  },
+  "target": "aws-_prod-gardener"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature  not found"
+  },
+  "target": "aws-_prod-gardener"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: not a valid target _prod-gardener-kvm"
+  },
+  "target": "_prod-gardener-kvm"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: not a valid target _prod-gardener-kvm"
+  },
+  "target": "_prod-gardener-kvm"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-gardener_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_legacy,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_slim",
+   "platforms": "kvm"
+  },
+  "target": "gardener_prod-kvm"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-gardener_prod",
+   "elements": "log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "log,sap,ssh,_fwcfg,_ignite,_legacy,_prod,_slim,base,server,cloud,kvm,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_slim",
+   "platforms": "kvm"
+  },
+  "target": "gardener_prod-kvm"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm",
+   "elements": "firewall,log,ssh,base,server,cloud",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_legacy,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm",
+   "elements": "firewall,log,ssh,base,server,cloud",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,_legacy,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "hint: use --allow-frankenstein if you truly want to build with an unsupported number of platforms"
+  },
+  "target": "base"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "base",
+   "elements": "base",
+   "features": "_slim,base",
+   "flags": "_slim",
+   "platforms": ""
+  },
+  "target": "base"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "hint: use --allow-frankenstein if you truly want to build with an unsupported number of platforms"
+  },
+  "target": "server"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "server",
+   "elements": "firewall,log,ssh,base,server",
+   "features": "firewall,log,ssh,_selinux,_slim,base,server",
+   "flags": "_selinux,_slim",
+   "platforms": ""
+  },
+  "target": "server"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: not a valid target _prod"
+  },
+  "target": "_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: not a valid target _prod"
+  },
+  "target": "_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "hint: use --allow-frankenstein if you truly want to build with an unsupported number of platforms"
+  },
+  "target": "kvm-aws-gardener_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-kvm-gardener_prod",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_ignite,_legacy,_prod,_slim,base,server,cloud,aws,kvm,multipath,iscsi,nvme,gardener",
+   "flags": "_fwcfg,_ignite,_legacy,_prod,_slim",
+   "platforms": "aws,kvm"
+  },
+  "target": "kvm-aws-gardener_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-metal",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,kvm,_legacy,_selinux,_slim,base,server,metal",
+   "flags": "_fwcfg,_ignite,_legacy,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm-metal"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-metal",
+   "elements": "firewall,log,ssh,base,server,metal",
+   "features": "firewall,log,ssh,_fwcfg,_ignite,kvm,_legacy,_selinux,_slim,base,server,metal",
+   "flags": "_fwcfg,_ignite,_legacy,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm-metal"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: excluding explicitly included feature firewall, unsatisfiable condition"
+  },
+  "target": "kvm-gardener-firewall"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: excluding explicitly included feature firewall, unsatisfiable condition"
+  },
+  "target": "kvm-gardener-firewall"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature  not found"
+  },
+  "target": "kvm-gardener-_selinux"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature  not found"
+  },
+  "target": "kvm-gardener-_selinux"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: excluding explicitly included feature _legacy, unsatisfiable condition"
+  },
+  "target": "kvm_usi_legacy"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: excluding explicitly included feature _legacy, unsatisfiable condition"
+  },
+  "target": "kvm_usi_legacy"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: excluding explicitly included feature _legacy, unsatisfiable condition"
+  },
+  "target": "kvm-server_usi_legacy"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: excluding explicitly included feature _legacy, unsatisfiable condition"
+  },
+  "target": "kvm-server_usi_legacy"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "hint: use --allow-frankenstein if you truly want to build with an unsupported number of platforms"
+  },
+  "target": "metal-capi-khost"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "capi-metal",
+   "elements": "log,ssh,base,server,chost,khost,capi,metal",
+   "features": "log,ssh,_fwcfg,_ignite,_legacy,_pxe,_slim,base,server,chost,khost,capi,metal",
+   "flags": "_fwcfg,_ignite,_legacy,_pxe,_slim",
+   "platforms": ""
+  },
+  "target": "metal-capi-khost"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature nosuchfeature not found"
+  },
+  "target": "kvm-nosuchfeature"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature nosuchfeature not found"
+  },
+  "target": "kvm-nosuchfeature"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "error": "AssertionError: feature  not found"
+  },
+  "target": "kvm--_prod"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "error": "AssertionError: feature  not found"
+  },
+  "target": "kvm--_prod"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm-cis",
+   "elements": "aide,cisAudit,cisModprobe,cisOS,cisPackages,cisPartition,cisSshd,cisSysctl,firewall,cis,log,ssh,base,server,cloud",
+   "features": "aide,cisAudit,cisModprobe,cisOS,cisPackages,cisPartition,cisSshd,cisSysctl,firewall,cis,log,ssh,_fwcfg,_ignite,_legacy,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm-cis-cisPartition"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm-cis",
+   "elements": "aide,cisAudit,cisModprobe,cisOS,cisPackages,cisPartition,cisSshd,cisSysctl,firewall,cis,log,ssh,base,server,cloud",
+   "features": "aide,cisAudit,cisModprobe,cisOS,cisPackages,cisPartition,cisSshd,cisSysctl,firewall,cis,log,ssh,_fwcfg,_ignite,_legacy,_selinux,_slim,base,server,cloud,kvm",
+   "flags": "_fwcfg,_ignite,_legacy,_selinux,_slim",
+   "platforms": "kvm"
+  },
+  "target": "kvm-cis-cisPartition"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "openstack-gardener-metal_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,openstackMetal,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_nvidia,openstackMetal,_prod,_slim,base,server,openstack,metal,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_nvidia,_prod,_slim,_unsigned,_usi",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener-metal_prod_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "openstack-gardener-metal_prod_usi",
+   "elements": "cloudInit,log,sap,ssh,openstackMetal,base,server,metal,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_nocrypt,_nvidia,openstackMetal,_prod,_slim,base,server,openstack,metal,multipath,iscsi,nvme,gardener,_unsigned,_usi",
+   "flags": "_fwcfg,_nocrypt,_nvidia,_prod,_slim,_unsigned,_usi",
+   "platforms": "openstack"
+  },
+  "target": "openstack-gardener-metal_prod_usi"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "aws-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_trustedboot_tpm2"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "aws-gardener_prod_tpm2_trustedboot",
+   "elements": "cloudInit,log,sap,ssh,base,server,cloud,multipath,iscsi,nvme,gardener",
+   "features": "cloudInit,log,sap,ssh,_fwcfg,_prod,_slim,base,server,cloud,aws,multipath,iscsi,nvme,gardener,_tpm2,_usi,_trustedboot",
+   "flags": "_fwcfg,_prod,_slim,_tpm2,_usi,_trustedboot",
+   "platforms": "aws"
+  },
+  "target": "aws-gardener_prod_trustedboot_tpm2"
+ },
+ {
+  "allow_frankenstein": false,
+  "result": {
+   "cname": "kvm_trustedboot",
+   "elements": "firewall,log,ssh,base,server,cloud",
+   "features": "firewall,log,ssh,_ephemeral,_fwcfg,_ignite,_selinux,_slim,base,server,cloud,kvm,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_ignite,_selinux,_slim,_usi,_trustedboot",
+   "platforms": "kvm"
+  },
+  "target": "kvm_trustedboot_usi"
+ },
+ {
+  "allow_frankenstein": true,
+  "result": {
+   "cname": "kvm_trustedboot",
+   "elements": "firewall,log,ssh,base,server,cloud",
+   "features": "firewall,log,ssh,_ephemeral,_fwcfg,_ignite,_selinux,_slim,base,server,cloud,kvm,_usi,_trustedboot",
+   "flags": "_ephemeral,_fwcfg,_ignite,_selinux,_slim,_usi,_trustedboot",
+   "platforms": "kvm"
+  },
+  "target": "kvm_trustedboot_usi"
+ }
+]

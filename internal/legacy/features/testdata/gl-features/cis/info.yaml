@@ -1,0 +1,13 @@
+description: "CIS Framework"
+type: element
+features:
+  include:
+    - aide
+    - cisAudit
+    - cisModprobe
+    - cisOS
+    - cisPackages
+    - cisPartition
+    - cisSshd
+    - cisSysctl
+    - firewall
