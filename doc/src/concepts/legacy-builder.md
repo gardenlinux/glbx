@@ -174,6 +174,7 @@ scrub logs, caches and machine ids; dracut runs `--reproducible`).
 | builder behavior | compat mode | why |
 |---|---|---|
 | apt repo, mmdebstrap, `REPO`, keyring, apt sources | none; dpkg from the graph; bootstrap = pass 1 | from-source guarantee |
+| mmdebstrap leftovers (`/etc/hostname`, `/etc/resolv.conf` copied from the host, placeholder `/etc/fstab`) | fixed contents written after pass 1 | host-independent; features see the files they expect |
 | apt shipped in the image (required set) | not shipped (not built); `apt-mark` and `systemctl preset apt-daily*` calls guarded | no apt in glbx images |
 | version / commit / timestamp | `untagged` / `local` / closure changelog epoch | no apt-repo version exists |
 | `--allow-frankenstein` flag | `GLBX_LEGACY_ALLOW_FRANKENSTEIN=1`; not part of identity | same gate, kept out of the generic CLI |

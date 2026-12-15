@@ -20,7 +20,7 @@ import (
 // legacyRootfsSeed is the per-type identity seed of legacy-builder-rootfs.
 // Regenerate (openssl rand -hex 16) when a change makes its derivation
 // incompatible with prior cache entries.
-const legacyRootfsSeed = "edff1ed7040ebf98c941579dac235554"
+const legacyRootfsSeed = "3c0e5f2b9a7d41c68e2d0b5a7f19c4e3"
 
 // LegacyRootfs is legacy-builder-rootfs:<cname>:<arch>: the builder's
 // bootstrap + configure stages over a three-layer overlay. The bootstrap set
@@ -311,10 +311,12 @@ umount -l "$root"
 rmdir "$root"
 `
 
-// Fixed contents for the files mmdebstrap leaves from the build host.
+// Fixed contents for the files mmdebstrap leaves behind (hostname and
+// resolv.conf come from the build host there; fstab is its placeholder).
 const (
 	legacyHostname   = "localhost\n"
 	legacyResolvConf = "# no name resolution at image build time\n"
+	legacyFstab      = "# UNCONFIGURED FSTAB FOR BASE SYSTEM\n"
 )
 
 // Build runs the builder's bootstrap and configure stages (see LegacyRootfs).
@@ -392,7 +394,7 @@ func (n *LegacyRootfs) Build(ctx artifact.BuildContext) ([]artifact.Output, erro
 	if err != nil {
 		return nil, fmt.Errorf("bootstrap: %w", err)
 	}
-	for _, f := range []struct{ path, data string }{{"/etc/hostname", legacyHostname}, {"/etc/resolv.conf", legacyResolvConf}} {
+	for _, f := range []struct{ path, data string }{{"/etc/hostname", legacyHostname}, {"/etc/resolv.conf", legacyResolvConf}, {"/etc/fstab", legacyFstab}} {
 		if err := removeIfExists(mountNS, merged+f.path); err != nil {
 			return nil, err
 		}

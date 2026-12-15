@@ -158,8 +158,9 @@ already cover.
 2. Overlay assembly on a tmpfs of `tempfs_size`: Layer 0 = pass 1 + pass 2
    raw-extracted, Layer 1 = configure tooling, Layer 2 = upper.
 3. Pass 1: `dpkg --unpack --force-depends` + `dpkg --configure --pending` in a
-   container. Then fixed `/etc/hostname` (`localhost`) and `/etc/resolv.conf` (a
-   comment) stand in for mmdebstrap's host copies.
+   container. Then fixed `/etc/hostname` (`localhost`), `/etc/resolv.conf` (a
+   comment) and `/etc/fstab` (mmdebstrap's `# UNCONFIGURED FSTAB FOR BASE SYSTEM`
+   placeholder) stand in for what mmdebstrap leaves in the bootstrap.
 4. `/builder`: a tmpfs with the configure `StagedTree` at `features/`, `cert/`, and
    the on-disk scratch (`<cache>/tmp/glbx-legacy-*`) bound at `.build`, then
    remounted read-only (`stageBuilder`).
