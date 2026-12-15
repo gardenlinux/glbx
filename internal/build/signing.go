@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gardenlinux/glbx/internal/buildcfg"
 	"github.com/gardenlinux/glbx/internal/container"
 	"github.com/gardenlinux/glbx/internal/log"
 	"github.com/gardenlinux/glbx/internal/objstore"
@@ -35,18 +36,27 @@ type signingMount struct {
 	socketMnt  string // container path the socket is bind-mounted to
 }
 
-// setupSigning launches a signing service per configured key on host sockets and
-// records the resulting mounts on the build for setupBuildEnv to bind in. The
-// private keys are read only here, on the host, and never reach the container.
-// The returned stop function halts the services and removes the host socket dir.
-func (s *DebianPkgBuild) setupSigning(ctx context.Context) (func(), error) {
-	if len(s.signingKeys) == 0 {
-		return func() {}, nil
+// signingSession is a set of live signing services, one per configured key,
+// each listening on a host socket that is bind-mounted into a container at
+// /glbx/signing-service/<key_name>. Any artifact that signs out of container
+// (source builds with build.yml signing, the legacy disk phase) uses one. The
+// private keys are read only on the host and never reach the container.
+type signingSession struct {
+	mounts []signingMount
+	stop   func()
+}
+
+// startSigning launches a signing service per key on host sockets under a
+// fresh directory in scratchRoot (objstore.DefaultRoot()/tmp when empty). Key
+// and cert paths are resolved relative to baseDir. With no keys it returns an
+// empty session whose methods are no-ops.
+func startSigning(ctx context.Context, keys []buildcfg.SigningKey, baseDir, scratchRoot string) (*signingSession, error) {
+	ss := &signingSession{stop: func() {}}
+	if len(keys) == 0 {
+		return ss, nil
 	}
 	l := log.From(ctx, log.Build)
-	confDir := filepath.Dir(filepath.Dir(s.PkgDir))
 
-	scratchRoot := s.ScratchDir
 	if scratchRoot == "" {
 		scratchRoot = filepath.Join(objstore.DefaultRoot(), "tmp")
 	}
@@ -59,18 +69,18 @@ func (s *DebianPkgBuild) setupSigning(ctx context.Context) (func(), error) {
 	}
 
 	svcCtx, cancel := context.WithCancel(ctx)
-	stop := func() {
+	ss.stop = func() {
 		cancel()
 		os.RemoveAll(hostDir)
 	}
 
-	for _, k := range s.signingKeys {
+	for _, k := range keys {
 		backend, err := signing.NewKeyFileBackend(
-			filepath.Join(confDir, k.PrivateKeyFile),
-			filepath.Join(confDir, k.CertFile),
+			filepath.Join(baseDir, k.PrivateKeyFile),
+			filepath.Join(baseDir, k.CertFile),
 		)
 		if err != nil {
-			stop()
+			ss.stop()
 			return nil, fmt.Errorf("signing key %q: %w", k.KeyName, err)
 		}
 		hostSocket := filepath.Join(hostDir, k.KeyName+".sock")
@@ -84,16 +94,53 @@ func (s *DebianPkgBuild) setupSigning(ctx context.Context) (func(), error) {
 		// source inode at mount time, so the socket (created and chmod'd by the
 		// goroutine above) must be in place first.
 		if err := waitForSocket(hostSocket); err != nil {
-			stop()
+			ss.stop()
 			return nil, fmt.Errorf("signing service %q: %w", k.KeyName, err)
 		}
-		s.signingMnts = append(s.signingMnts, signingMount{
+		ss.mounts = append(ss.mounts, signingMount{
 			keyName:    k.KeyName,
 			hostSocket: hostSocket,
 			socketMnt:  signingServiceDir + "/" + k.KeyName,
 		})
 	}
-	return stop, nil
+	return ss, nil
+}
+
+// Close stops the services and removes the host socket directory.
+func (ss *signingSession) Close() {
+	if ss != nil {
+		ss.stop()
+	}
+}
+
+// Env is the environment a signing-enabled process needs (see signingEnv).
+func (ss *signingSession) Env() []string {
+	if ss == nil {
+		return nil
+	}
+	return signingEnv(ss.mounts)
+}
+
+// Bind binds every key's socket into the container tree at rootfsPath (see
+// bindSigningMounts).
+func (ss *signingSession) Bind(fs *container.RemoteExecEnv, rootfsPath string) error {
+	if ss == nil {
+		return nil
+	}
+	return bindSigningMounts(ss.mounts, fs, rootfsPath)
+}
+
+// setupSigning starts the source build's signing session (build.yml signing,
+// paths relative to the conf dir) and records it on the build for
+// setupBuildEnv to bind in. The returned stop function halts the services.
+func (s *DebianPkgBuild) setupSigning(ctx context.Context) (func(), error) {
+	confDir := filepath.Dir(filepath.Dir(s.PkgDir))
+	ss, err := startSigning(ctx, s.signingKeys, confDir, s.ScratchDir)
+	if err != nil {
+		return nil, err
+	}
+	s.signing = ss
+	return ss.Close, nil
 }
 
 // waitForSocket blocks until path is a socket with its connect-permission bits
@@ -133,8 +180,8 @@ func signingEnv(mounts []signingMount) []string {
 // host-side socket path is still visible as a mount source) and targets a
 // directory the container does not later overmount with a fresh tmpfs.
 // rootfsPath is the container root in the mount namespace.
-func (s *DebianPkgBuild) bindSigningMounts(fs *container.RemoteExecEnv, rootfsPath string) error {
-	for _, m := range s.signingMnts {
+func bindSigningMounts(mounts []signingMount, fs *container.RemoteExecEnv, rootfsPath string) error {
+	for _, m := range mounts {
 		socketTarget := rootfsPath + m.socketMnt
 		if err := mkdirAll(fs, filepath.Dir(socketTarget)); err != nil {
 			return fmt.Errorf("mkdir for signing socket: %w", err)

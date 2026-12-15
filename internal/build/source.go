@@ -82,7 +82,7 @@ type DebianPkgBuild struct {
 	depsResolved bool
 	depsErr      error
 	signingKeys  []buildcfg.SigningKey
-	signingMnts  []signingMount
+	signing      *signingSession
 }
 
 type DebianPkgBuildConfig struct {
