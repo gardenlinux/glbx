@@ -434,3 +434,21 @@ func TestPathInHEAD(t *testing.T) {
 		t.Error("non-repo should report absent")
 	}
 }
+
+// TestValidateImportCommitQuotedPath asserts that a path git would C-quote in
+// plain output (here a systemd unit name with a \x2d escape) is still seen as
+// lying under pkgs/<name>/.
+func TestValidateImportCommitQuotedPath(t *testing.T) {
+	root := gitInit(t)
+	content := writeContent(t, map[string]string{
+		"debian/control":                    "Source: foo\n",
+		`debian/local/run-vm\x2dfuse.mount`: "[Mount]\n",
+	})
+	commit, err := commitImportTree(root, "pkgs", content, "foo", formatImportMessage("foo", "1.0", "debian:testing"), "")
+	if err != nil {
+		t.Fatalf("commitImportTree: %v", err)
+	}
+	if err := validateImportCommit(root, commit, "pkgs", "foo"); err != nil {
+		t.Fatalf("validateImportCommit: %v", err)
+	}
+}
