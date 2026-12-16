@@ -220,3 +220,70 @@ func TestFormatLocalChangelogEntry(t *testing.T) {
 		t.Errorf("entry mismatch:\n got: %q\nwant: %q", got, want)
 	}
 }
+
+// TestBinaryIdentityIncludesSiblingDepHashes: a binary whose cross-source
+// dependency is reachable only through a same-source sibling Include
+// (myapp-bin → myapp-lib → libfoo1) must change identity when that
+// dependency does, as its Depends edge does.
+func TestBinaryIdentityIncludesSiblingDepHashes(t *testing.T) {
+	store := newStore(t)
+	root := t.TempDir()
+
+	libDir := filepath.Join(root, "pkgs", "libfoo")
+	writeSourcePkg(t, libDir, "Source: libfoo\nPackage: libfoo1\nArchitecture: any\n", "")
+	appDir := filepath.Join(root, "pkgs", "myapp")
+	writeSourcePkg(t, appDir, "Source: myapp\nPackage: myapp-bin\nArchitecture: any\n\nPackage: myapp-lib\nArchitecture: any\n", "")
+
+	build := func(withSiblingDep bool) objstore.Hash {
+		lib := NewDebianPkgBuild(DebianPkgBuildConfig{Name: "libfoo", PkgDir: libDir, Arch: "amd64", Store: store})
+		libBin := lib.Binary("libfoo1")
+		libBin.depsResolved = true
+		app := NewDebianPkgBuild(DebianPkgBuildConfig{Name: "myapp", PkgDir: appDir, Arch: "amd64", Store: store})
+		appBin := app.Binary("myapp-bin")
+		sib := app.Binary("myapp-lib")
+		if withSiblingDep {
+			sib.extraDeps = []*debianBinaryPkg{libBin}
+		}
+		sib.depsResolved = true
+		appBin.includes = []*debianBinaryPkg{sib}
+		appBin.depsResolved = true
+		id, err := appBin.Identity()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+
+	noDep := build(false)
+	id1 := build(true)
+	if noDep.Equal(id1) {
+		t.Fatalf("a sibling's cross-source dependency must fold into identity")
+	}
+	writeSourcePkg(t, libDir, "Source: libfoo\nPackage: libfoo1\nArchitecture: any\nBuild-Depends: gcc\n", "")
+	id2 := build(true)
+	if id1.Equal(id2) {
+		t.Fatalf("binary identity must change when a sibling's dependency changes: %s == %s", id1, id2)
+	}
+	if again := build(false); !again.Equal(noDep) {
+		t.Fatalf("a binary without sibling dependencies must hash as before: %s != %s", again, noDep)
+	}
+}
+
+// TestBinaryIdentityCycleIsError: a (malformed) dependency cycle is reported,
+// not recursed into forever.
+func TestBinaryIdentityCycleIsError(t *testing.T) {
+	store := newStore(t)
+	root := t.TempDir()
+	aDir := filepath.Join(root, "pkgs", "a")
+	writeSourcePkg(t, aDir, "Source: a\nPackage: a1\nArchitecture: any\n", "")
+	bDir := filepath.Join(root, "pkgs", "b")
+	writeSourcePkg(t, bDir, "Source: b\nPackage: b1\nArchitecture: any\n", "")
+	a := NewDebianPkgBuild(DebianPkgBuildConfig{Name: "a", PkgDir: aDir, Arch: "amd64", Store: store}).Binary("a1")
+	b := NewDebianPkgBuild(DebianPkgBuildConfig{Name: "b", PkgDir: bDir, Arch: "amd64", Store: store}).Binary("b1")
+	a.extraDeps = []*debianBinaryPkg{b}
+	b.extraDeps = []*debianBinaryPkg{a}
+	a.depsResolved, b.depsResolved = true, true
+	if _, err := a.Identity(); err == nil {
+		t.Fatal("want an identity cycle error")
+	}
+}

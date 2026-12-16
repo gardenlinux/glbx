@@ -74,16 +74,23 @@ func cmdExecChroot(args []string) error {
 			continue
 		}
 		parts := strings.SplitN(line, " ", 2)
-		if len(parts) == 2 && parts[1] == "rootfs.tar.gz" {
+		if len(parts) != 2 {
+			continue
+		}
+		// rootfs:* names it rootfs.tar.gz; a legacy-builder rootfs names it
+		// <base>.tar.gz (its only .tar.gz output).
+		if parts[1] == "rootfs.tar.gz" || (strings.HasSuffix(parts[1], ".tar.gz") && tarBlobHash == (objstore.Hash{})) {
 			tarBlobHash, err = objstore.NewHash(parts[0])
 			if err != nil {
 				return fmt.Errorf("invalid tar blob hash in manifest: %w", err)
 			}
-			break
+			if parts[1] == "rootfs.tar.gz" {
+				break
+			}
 		}
 	}
 	if tarBlobHash == (objstore.Hash{}) {
-		return fmt.Errorf("rootfs.tar.gz not found in manifest")
+		return fmt.Errorf("no rootfs .tar.gz output in manifest")
 	}
 
 	// Determine the exec_env_stub binary path.

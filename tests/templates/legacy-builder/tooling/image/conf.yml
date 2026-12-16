@@ -1,0 +1,14 @@
+# The image-phase builder container: the built-in .raw path (patched mke2fs,
+# sfdisk via the makedisk helper) and the qcow2 convert.
+debian_tooling:
+  - fdisk
+  - qemu-utils
+  - tar
+  - coreutils
+  - findutils
+local_tooling:
+  - e2fsprogs:e2fsprogs
+  - e2fsprogs:logsave
+  - e2fsprogs:libext2fs2t64
+  - e2fsprogs:libcom-err2
+  - e2fsprogs:libss2

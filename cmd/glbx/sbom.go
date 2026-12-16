@@ -57,14 +57,16 @@ func cmdSBOM(args []string) error {
 			return fmt.Errorf("cannot find configuration directory; use --conf-dir")
 		}
 		graphResult, err := build.BuildGraph(build.GraphConfig{
-			ConfDir:  confRoot,
-			Arch:     *arch,
-			Store:    store,
-			StubPath: *stubPath,
+			ConfDir:   confRoot,
+			Arch:      *arch,
+			Store:     store,
+			StubPath:  *stubPath,
+			ExtraKeys: flagKeys(target),
 		})
 		if err != nil {
 			return fmt.Errorf("build graph: %w", err)
 		}
+		canonicalizeKeys(graphResult, target)
 		a := graphResult.Graph.Find(*target)
 		if a == nil {
 			return fmt.Errorf("no artifact with Key %q in graph", *target)

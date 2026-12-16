@@ -264,11 +264,18 @@ When glbx reads a list for a target architecture it drops the entries that do
 not apply and strips the qualifier from the rest, so the qualified entry simply
 does not exist on other architectures and never enters their build graph. The
 lists that accept qualifiers are the `rootfs-<label>.yml` package lists,
-`build_depends` and the *values* of `runtime_depends` / `lockfile_deps` in
+`build_profiles`, `build_options`, `build_depends` and the *values* of `runtime_depends` / `lockfile_deps` in
 `build.yml`, and `debian_tooling` / `local_tooling` in an image type's
 `conf.yml`. The `runtime_depends` / `lockfile_deps` *keys* stay plain binary
 names: a key naming a binary the target architecture does not produce is never
 consulted, so an arch-specific binary just gets its own key.
+
+A qualified build profile is how a source whose arch-independent packages
+Debian builds once on amd64 (cross-compiling the other architectures'
+firmware) is cut down to what each architecture can build natively, e.g.
+edk2's `pkg.glbf.x86-only [amd64]` / `pkg.glbf.aarch64-only [arm64]`. Every
+architecture still builds from its own inputs only; nothing is shared across
+architectures.
 
 A rootfs variant whose entries *all* qualify away for an architecture does not
 exist on that architecture — no `rootfs:<label>:<arch>` node is created — which is

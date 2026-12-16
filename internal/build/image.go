@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -272,65 +273,17 @@ func (im *Image) Build(ctx artifact.BuildContext) ([]artifact.Output, error) {
 	}
 
 	rootfsDir := work + "/rootfs"
-	if err := mountNS.Mkdir(rootfsDir, 0755); err != nil {
-		return nil, fmt.Errorf("mkdir container root: %w", err)
-	}
-
-	// Populate the assembly container root: the pinned tooling closure first,
-	// then each local-tooling .deb on top so a local tool overrides the mirror.
-	// Raw extraction only places files; the packages are registered and
-	// configured with dpkg below so maintainer scripts run and alternatives
-	// (awk, etc.) resolve — the container is a real working system, not a bag of
-	// files.
-	if err := extractDebsRaw(ctx.Ctx, mountNS, store, toolingPkgs, rootfsDir, log.Rootfs); err != nil {
-		return nil, fmt.Errorf("extract assembly tooling: %w", err)
-	}
-	// The local-tooling .debs override same-named pinned tooling: drop the
-	// pinned copy so the local one is the only candidate dpkg configures.
-	localPkgs, err := im.localToolingPkgs(ctx.Inputs, store)
-	if err != nil {
-		return nil, err
-	}
-	localNames := make(map[string]bool, len(localPkgs))
-	for _, p := range localPkgs {
-		localNames[p.Name] = true
-	}
-	var containerPkgs []*index.Package
-	for _, p := range toolingPkgs {
-		if !localNames[p.Name] {
-			containerPkgs = append(containerPkgs, p)
-		}
-	}
+	var overlays []assemblyDeb
 	for _, l := range im.local {
 		hash, ok := ctx.Inputs[l.output]
 		if !ok {
 			return nil, fmt.Errorf("image %s: local tooling %q not in resolved inputs", im.Name, l.output)
 		}
-		blobPath, err := store.Blobs.Path(hash)
-		if err != nil {
-			return nil, fmt.Errorf("local tooling blob %s: %w", l.output, err)
-		}
-		if err := container.Run(mountNS, &container.ExecRequest{
-			Argv: []string{"dpkg-deb", "-x", blobPath, rootfsDir},
-			Env:  []string{"DEBIAN_FRONTEND=noninteractive"},
-			Cwd:  "/",
-		}); err != nil {
-			return nil, fmt.Errorf("extract local tooling %s: %w", l.output, err)
-		}
+		overlays = append(overlays, assemblyDeb{name: l.output, hash: hash})
 	}
-	containerPkgs = append(containerPkgs, localPkgs...)
-
-	// The dpkg database directories the configure step writes into, plus /pkgs
-	// holding every .deb for `dpkg --unpack`.
-	if err := setupDirsInMountNS(mountNS, rootfsDir); err != nil {
-		return nil, fmt.Errorf("setup dpkg dirs: %w", err)
-	}
-	if err := setupLocalRepoInMountNS(mountNS, store, containerPkgs, rootfsDir); err != nil {
-		return nil, fmt.Errorf("stage assembly .debs: %w", err)
-	}
-
-	for _, d := range []string{"proc", "sys", "dev", "tmp", "run"} {
-		mountNS.Mkdir(rootfsDir+"/"+d, 0755)
+	containerPkgs, err := populateAssemblyRoot(ctx.Ctx, mountNS, store, rootfsDir, toolingPkgs, overlays)
+	if err != nil {
+		return nil, fmt.Errorf("image %s: %w", im.Name, err)
 	}
 
 	// Stage the rootfs tarball read-only at a known path, and a writable staging
@@ -373,32 +326,9 @@ func (im *Image) Build(ctx artifact.BuildContext) ([]artifact.Output, error) {
 		return nil, err
 	}
 
-	cont, err := container.NewContainer(container.ContainerConfig{
-		Ctx:      ctx.Ctx,
-		Parent:   mountNS,
-		StubPath: stubPath,
-		Rootfs:   rootfsDir,
-	})
+	cont, err := startAssemblyContainer(ctx.Ctx, mountNS, stubPath, rootfsDir, len(containerPkgs))
 	if err != nil {
-		return nil, fmt.Errorf("create container: %w", err)
-	}
-
-	// Register and configure every staged .deb so maintainer scripts run and
-	// alternatives are wired up, turning the raw-extracted tree into a working
-	// system the assembly script can rely on. Unpack-all-then-configure breaks
-	// the essential set's pre-dependency cycles, the same bootstrap the rootfs
-	// and source builds use.
-	rootEnv := []string{"HOME=/root", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive"}
-	l.Info("dpkg --unpack --force-depends (%d assembly packages)", len(containerPkgs))
-	if err := execIn(ctx.Ctx, cont, rootEnv, nil, "/", "sh", "-c",
-		"dpkg --unpack --force-depends /pkgs/*.deb"); err != nil {
-		cont.Close()
-		return nil, fmt.Errorf("dpkg --unpack: %w", err)
-	}
-	l.Info("dpkg --configure --pending")
-	if err := execIn(ctx.Ctx, cont, rootEnv, nil, "/", "dpkg", "--configure", "--pending"); err != nil {
-		cont.Close()
-		return nil, fmt.Errorf("dpkg --configure --pending: %w", err)
+		return nil, err
 	}
 
 	// In-container paths: the staging dir is at /glbx-image after pivot_root.
@@ -462,29 +392,33 @@ func (im *Image) loadAssemblyTooling() ([]*index.Package, error) {
 	return idx.All(), nil
 }
 
-// localToolingPkgs builds index packages for the local-tooling .debs resolved
-// in inputs, reading each control stanza from its blob and recording the blob
-// hash as SHA256 so the dpkg staging step can bind and configure them.
-func (im *Image) localToolingPkgs(inputs map[string]objstore.Hash, store *objstore.Store) ([]*index.Package, error) {
+// assemblyDeb is one locally built .deb overlaid on an assembly container's
+// pinned tooling: a local_tooling build output or a local_pkgs binary.
+type assemblyDeb struct {
+	name string // input name, for errors
+	hash objstore.Hash
+}
+
+// assemblyDebPkgs builds index packages for overlay .debs, reading each
+// control stanza from its blob and recording the blob hash as SHA256 so the
+// dpkg staging step can bind and configure them. A name appearing twice is
+// kept once.
+func assemblyDebPkgs(store *objstore.Store, debs []assemblyDeb) ([]*index.Package, error) {
 	var pkgs []*index.Package
 	seen := make(map[string]bool)
-	for _, l := range im.local {
-		hash, ok := inputs[l.output]
-		if !ok {
-			return nil, fmt.Errorf("image %s: local tooling %q not in resolved inputs", im.Name, l.output)
-		}
-		blobPath, err := store.Blobs.Path(hash)
+	for _, d := range debs {
+		blobPath, err := store.Blobs.Path(d.hash)
 		if err != nil {
-			return nil, fmt.Errorf("local tooling blob %s: %w", l.output, err)
+			return nil, fmt.Errorf("local tooling blob %s: %w", d.name, err)
 		}
 		control, err := debControl(blobPath)
 		if err != nil {
-			return nil, fmt.Errorf("local tooling %s: read control: %w", l.output, err)
+			return nil, fmt.Errorf("local tooling %s: read control: %w", d.name, err)
 		}
-		control["sha256"] = hash.String()
+		control["sha256"] = d.hash.String()
 		pkg, err := index.ParsePackageFromStanza(control)
 		if err != nil {
-			return nil, fmt.Errorf("local tooling %s: %w", l.output, err)
+			return nil, fmt.Errorf("local tooling %s: %w", d.name, err)
 		}
 		if !seen[pkg.Name] {
 			seen[pkg.Name] = true
@@ -492,6 +426,97 @@ func (im *Image) localToolingPkgs(inputs map[string]objstore.Hash, store *objsto
 		}
 	}
 	return pkgs, nil
+}
+
+// populateAssemblyRoot lays out an assembly container root at rootfsDir: the
+// pinned tooling closure first, then each overlay .deb on top so a local tool
+// overrides the mirror. Raw extraction only places files; the packages are
+// staged under /pkgs (with the dpkg database dirs) for startAssemblyContainer
+// to register and configure, so maintainer scripts run and alternatives (awk,
+// etc.) resolve — the container is a real working system, not a bag of files.
+// It returns the packages staged for dpkg.
+func populateAssemblyRoot(ctx context.Context, mountNS *container.MountNS, store *objstore.Store, rootfsDir string, toolingPkgs []*index.Package, overlays []assemblyDeb) ([]*index.Package, error) {
+	if err := mountNS.Mkdir(rootfsDir, 0755); err != nil {
+		return nil, fmt.Errorf("mkdir container root: %w", err)
+	}
+	if err := extractDebsRaw(ctx, mountNS, store, toolingPkgs, rootfsDir, log.Rootfs); err != nil {
+		return nil, fmt.Errorf("extract assembly tooling: %w", err)
+	}
+	// The overlay .debs override same-named pinned tooling: drop the pinned
+	// copy so the local one is the only candidate dpkg configures.
+	localPkgs, err := assemblyDebPkgs(store, overlays)
+	if err != nil {
+		return nil, err
+	}
+	localNames := make(map[string]bool, len(localPkgs))
+	for _, p := range localPkgs {
+		localNames[p.Name] = true
+	}
+	var containerPkgs []*index.Package
+	for _, p := range toolingPkgs {
+		if !localNames[p.Name] {
+			containerPkgs = append(containerPkgs, p)
+		}
+	}
+	for _, d := range overlays {
+		blobPath, err := store.Blobs.Path(d.hash)
+		if err != nil {
+			return nil, fmt.Errorf("local tooling blob %s: %w", d.name, err)
+		}
+		if err := container.Run(mountNS, &container.ExecRequest{
+			Argv: []string{"dpkg-deb", "-x", blobPath, rootfsDir},
+			Env:  []string{"DEBIAN_FRONTEND=noninteractive"},
+			Cwd:  "/",
+		}); err != nil {
+			return nil, fmt.Errorf("extract local tooling %s: %w", d.name, err)
+		}
+	}
+	containerPkgs = append(containerPkgs, localPkgs...)
+
+	// The dpkg database directories the configure step writes into, plus /pkgs
+	// holding every .deb for `dpkg --unpack`.
+	if err := setupDirsInMountNS(mountNS, rootfsDir); err != nil {
+		return nil, fmt.Errorf("setup dpkg dirs: %w", err)
+	}
+	if err := setupLocalRepoInMountNS(mountNS, store, containerPkgs, rootfsDir); err != nil {
+		return nil, fmt.Errorf("stage assembly .debs: %w", err)
+	}
+
+	for _, d := range []string{"proc", "sys", "dev", "tmp", "run"} {
+		mountNS.Mkdir(rootfsDir+"/"+d, 0755)
+	}
+	return containerPkgs, nil
+}
+
+// startAssemblyContainer pivots a container into a populated assembly root and
+// registers and configures every staged .deb. Unpack-all-then-configure breaks
+// the essential set's pre-dependency cycles, the same bootstrap the rootfs and
+// source builds use. Anything bind-mounted into the root must be staged
+// before this call.
+func startAssemblyContainer(ctx context.Context, mountNS *container.MountNS, stubPath, rootfsDir string, n int) (*container.Container, error) {
+	l := log.From(ctx, log.Rootfs)
+	cont, err := container.NewContainer(container.ContainerConfig{
+		Ctx:      ctx,
+		Parent:   mountNS,
+		StubPath: stubPath,
+		Rootfs:   rootfsDir,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create container: %w", err)
+	}
+	rootEnv := []string{"HOME=/root", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive"}
+	l.Info("dpkg --unpack --force-depends (%d assembly packages)", n)
+	if err := execIn(ctx, cont, rootEnv, nil, "/", "sh", "-c",
+		"dpkg --unpack --force-depends /pkgs/*.deb"); err != nil {
+		cont.Close()
+		return nil, fmt.Errorf("dpkg --unpack: %w", err)
+	}
+	l.Info("dpkg --configure --pending")
+	if err := execIn(ctx, cont, rootEnv, nil, "/", "dpkg", "--configure", "--pending"); err != nil {
+		cont.Close()
+		return nil, fmt.Errorf("dpkg --configure --pending: %w", err)
+	}
+	return cont, nil
 }
 
 // stageInputs populates stageDir/inputs from im.inputs, under the staging mount

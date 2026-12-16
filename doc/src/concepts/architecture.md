@@ -346,6 +346,14 @@ content-addresses the bytes; keeping them stable is the type's job. The
 [image assembly](./image-assembly.md) chapter details the overlay, the image
 inputs, and the assembly-tooling universe.
 
+A third pair of kinds builds Garden Linux images from the existing builder's
+*features* instead of `rootfs-<label>.yml` lists: `legacy-builder-rootfs:<cname>:<arch>`
+installs the cname's package set from the graph and runs the features' configure
+scripts, and `legacy-builder-disk:<cname>:<arch>` runs their image and convert
+scripts (or a built-in raw disk). Each phase stages, and hashes, only the feature
+files it consumes. The [legacy-builder compat mode](./legacy-builder.md) chapter
+covers it.
+
 ## Distributed builds
 
 A whole-tree build is a graph, and a graph fans out. glbx exposes a deterministic

@@ -10,6 +10,7 @@ set -euo pipefail
 #   ./full_build_test.sh graph      # prepare + render graph
 #   ./full_build_test.sh build      # prepare + graph + build
 #   ./full_build_test.sh verify     # all phases incl. exec-chroot smoke test
+#                                   # and the legacy-builder compat checks
 #
 # Required environment (provided by `make e2e`):
 #   GLBX_BIN             — path to the glbx binary
@@ -138,11 +139,97 @@ phase_verify() {
 	fi
 }
 
+# legacy-builder compat mode over the synthetic feature tree in
+# templates/legacy-builder: the default build already produced the flavors.yml
+# disk; check the rootfs and disk outputs, key canonicalization, and that
+# edits are scoped to the phase that stages them.
+phase_legacy() {
+	echo "=== PHASE: legacy-builder compat ==="
+	local arch cname rootfs_key disk_key gl=("$GLBX" build --cache "$CACHE_DIR" --conf-dir "$STAGING_DIR" --stub "$STUB")
+	arch=$(dpkg --print-architecture 2>/dev/null || echo amd64)
+	cname=e2eplat-e2ebase
+	rootfs_key="legacy-builder-rootfs:$cname:$arch"
+	disk_key="legacy-builder-disk:$cname:$arch"
+	local base="$cname-$arch-untagged-local"
+
+	local rootfs_id disk_id alias_out
+	rootfs_id=$("${gl[@]}" --print-id "$rootfs_key" 2>/dev/null) || { echo "FAIL: print-id $rootfs_key"; exit 1; }
+	disk_id=$("${gl[@]}" --print-id "$disk_key" 2>/dev/null) || { echo "FAIL: print-id $disk_key"; exit 1; }
+	echo "legacy rootfs identity: $rootfs_id"
+	echo "legacy disk identity:   $disk_id"
+
+	# A non-canonical cname (the flag is already included by the element)
+	# resolves to the same node, with a notice.
+	alias_out=$("${gl[@]}" --print-id "legacy-builder-disk:${cname}_e2eflag:$arch" 2>&1) || { echo "FAIL: print-id of non-canonical key"; echo "$alias_out"; exit 1; }
+	echo "$alias_out" | grep -q "using canonical key $disk_key" || { echo "FAIL: no canonical-key notice"; echo "$alias_out"; exit 1; }
+	echo "$alias_out" | grep -qx "$disk_id" || { echo "FAIL: non-canonical key resolved to another identity"; echo "$alias_out"; exit 1; }
+
+	local outs
+	outs=$("${gl[@]}" --list-outputs "$rootfs_key" 2>/dev/null) || { echo "FAIL: list-outputs $rootfs_key"; exit 1; }
+	for o in "$base.tar.gz" "$base.manifest" "$base.release"; do
+		echo "$outs" | grep -qxF "$o" || { echo "FAIL: rootfs output $o missing"; echo "$outs"; exit 1; }
+	done
+	outs=$("${gl[@]}" --list-outputs "$disk_key" 2>/dev/null) || { echo "FAIL: list-outputs $disk_key"; exit 1; }
+	for o in "$base.raw" "$base.qcow2" "$base.requirements"; do
+		echo "$outs" | grep -qxF "$o" || { echo "FAIL: disk output $o missing"; echo "$outs"; exit 1; }
+	done
+
+	# rootfs content: file.include, exec.config (with the BUILDER_* env),
+	# the flag's exec.config and file.exclude, exec.post, the pass-2 package.
+	local tarball listing check
+	tarball=$("${gl[@]}" --output-path "$rootfs_key" "$base.tar.gz" 2>/dev/null)
+	listing=$(tar -tzf "$tarball")
+	for f in etc/e2e/marker etc/e2e/config etc/e2e/flag etc/e2e/post usr/bin/dpkg usr/bin/bash; do
+		echo "$listing" | grep -qxF "$f" || { echo "FAIL: $f missing from the legacy rootfs"; exit 1; }
+	done
+	if echo "$listing" | grep -q "^usr/share/doc/.\|^builder/\|^pkgs/"; then
+		echo "FAIL: excluded or staging paths in the legacy rootfs"; echo "$listing" | grep "^usr/share/doc/.\|^builder/\|^pkgs/" | head; exit 1
+	fi
+	check=$(tar -xzOf "$tarball" etc/e2e/config)
+	[ "$check" = "$cname e2eplat,_e2eflag,e2ebase" ] || { echo "FAIL: unexpected exec.config output: $check"; exit 1; }
+	grep -q "^dpkg " "$("${gl[@]}" --output-path "$rootfs_key" "$base.manifest" 2>/dev/null)" || { echo "FAIL: dpkg not in .manifest"; exit 1; }
+	grep -qx 'uefi=false' "$("${gl[@]}" --output-path "$disk_key" "$base.requirements" 2>/dev/null)" || { echo "FAIL: .requirements"; exit 1; }
+
+	# The disk: a GPT image whose ROOT partition is an ext4 holding the rootfs
+	# (with the fstab the built-in raw path wrote), and its qcow2 conversion.
+	local raw qcow2 start sectors part
+	raw=$("${gl[@]}" --output-path "$disk_key" "$base.raw" 2>/dev/null)
+	qcow2=$("${gl[@]}" --output-path "$disk_key" "$base.qcow2" 2>/dev/null)
+	file -b "$qcow2" | grep -qi "qemu qcow" || { echo "FAIL: qcow2 output is not a qcow2 image"; file -b "$qcow2"; exit 1; }
+	if command -v sfdisk >/dev/null 2>&1 && command -v debugfs >/dev/null 2>&1; then
+		read -r start sectors < <(sfdisk -d "$raw" | sed -n 's/.*start= *\([0-9]*\), *size= *\([0-9]*\).*name="ROOT".*/\1 \2/p')
+		[ -n "${start:-}" ] || { echo "FAIL: no ROOT partition in the raw disk"; sfdisk -d "$raw"; exit 1; }
+		part="$WORK_DIR/root.ext4"
+		dd if="$raw" of="$part" bs=512 skip="$start" count="$sectors" status=none
+		debugfs -R 'cat /etc/e2e/marker' "$part" 2>/dev/null | grep -q "included by e2ebase" || { echo "FAIL: rootfs not in the ROOT partition"; exit 1; }
+		debugfs -R 'cat /etc/fstab' "$part" 2>/dev/null | grep -q "^LABEL=ROOT" || { echo "FAIL: /etc/fstab not written"; exit 1; }
+		rm -f "$part"
+		echo "raw disk: ROOT partition holds the rootfs"
+	fi
+
+	# Phase scoping: a README edit changes nothing; an edit to a file only the
+	# image phase stages (via builder.requires) changes the disk but leaves
+	# the rootfs identity, and so its cached build, untouched.
+	local feat="$STAGING_DIR/legacy-builder/features/e2eplat"
+	cp "$feat/README.md" "$WORK_DIR/README.md.orig"
+	cp "$feat/qcow2.opts" "$WORK_DIR/qcow2.opts.orig"
+	echo "edited" >> "$feat/README.md"
+	[ "$("${gl[@]}" --print-id "$rootfs_key" 2>/dev/null)" = "$rootfs_id" ] || { echo "FAIL: README edit changed the rootfs identity"; exit 1; }
+	[ "$("${gl[@]}" --print-id "$disk_key" 2>/dev/null)" = "$disk_id" ] || { echo "FAIL: README edit changed the disk identity"; exit 1; }
+	echo "compat=0.10" > "$feat/qcow2.opts"
+	[ "$("${gl[@]}" --print-id "$rootfs_key" 2>/dev/null)" = "$rootfs_id" ] || { echo "FAIL: image-phase edit changed the rootfs identity"; exit 1; }
+	[ "$("${gl[@]}" --print-id "$disk_key" 2>/dev/null)" != "$disk_id" ] || { echo "FAIL: image-phase edit left the disk identity"; exit 1; }
+	"${gl[@]}" --target "$disk_key" --no-recurse || { echo "FAIL: rebuild of the disk on a cached rootfs"; exit 1; }
+	cp "$WORK_DIR/README.md.orig" "$feat/README.md"
+	cp "$WORK_DIR/qcow2.opts.orig" "$feat/qcow2.opts"
+	echo "legacy-builder: outputs, canonicalization and phase scoping OK"
+}
+
 case "$PHASE" in
 	import|lockfile) phase_prepare ;;
 	graph)           phase_prepare; phase_graph ;;
 	build)           phase_prepare; phase_graph; phase_build ;;
-	verify|all)      phase_prepare; phase_graph; phase_build; phase_verify
+	verify|all)      phase_prepare; phase_graph; phase_build; phase_verify; phase_legacy
 	                 echo "=== ACCEPTANCE COMPLETE: image built entirely from source ===" ;;
 	*) echo "Unknown phase: $PHASE"; echo "Usage: $0 [import|graph|build|verify|all]"; exit 1 ;;
 esac

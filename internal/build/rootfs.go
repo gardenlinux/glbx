@@ -280,20 +280,20 @@ func (r *Rootfs) Build(ctx artifact.BuildContext) ([]artifact.Output, error) {
 	defer stack.Close()
 	mountNS := stack.MountNS
 
-	paths, err := r.createWorkspace(mountNS)
+	asm, err := newOverlayAssembly(mountNS, "4g")
 	if err != nil {
 		return nil, err
 	}
 
-	if err := r.extractLayers(ctx.Ctx, mountNS, store, installPkgs, layer1Pkgs, paths); err != nil {
+	if err := asm.extractLayers(ctx.Ctx, store, installPkgs, layer1Pkgs); err != nil {
 		return nil, err
 	}
 
-	if err := r.runDpkg(ctx.Ctx, mountNS, store, installPkgs, ctx.Inputs, paths, stubPath); err != nil {
+	if err := r.runDpkg(ctx.Ctx, asm, store, installPkgs, ctx.Inputs, stubPath); err != nil {
 		return nil, err
 	}
 
-	return r.packFinal(ctx.Ctx, mountNS, store, paths)
+	return r.packFinal(ctx.Ctx, asm, store)
 }
 
 // collectLocalPkgs separates the .deb inputs from ctx.Inputs into a slice,
@@ -369,90 +369,25 @@ func (r *Rootfs) loadLayer1Pkgs(installNames map[string]bool) ([]*index.Package,
 	return layer1Pkgs, nil
 }
 
-// createWorkspace mounts a tmpfs workspace and creates the layer dirs.
-func (r *Rootfs) createWorkspace(mountNS *container.MountNS) (*rootfsPaths, error) {
-	work, err := mountNS.MkTempDir("/tmp", "glbx-rootfs-")
-	if err != nil {
-		return nil, fmt.Errorf("mktempdir: %w", err)
-	}
-	if err := mountNS.Mount("tmpfs", work, "tmpfs", 0, "size=4g"); err != nil {
-		return nil, fmt.Errorf("mount tmpfs: %w", err)
-	}
-	p := &rootfsPaths{
-		work:       work,
-		layer0:     work + "/layer0",
-		layer1:     work + "/layer1",
-		layer2:     work + "/layer2",
-		layer2work: work + "/layer2.work",
-		merged:     work + "/merged",
-		final:      work + "/final",
-	}
-	for _, d := range []string{p.layer0, p.layer1, p.layer2, p.layer2work, p.merged, p.final} {
-		if err := mountNS.Mkdir(d, 0755); err != nil {
-			return nil, fmt.Errorf("mkdir %s: %w", d, err)
-		}
-	}
-	return p, nil
-}
-
-// extractLayers populates layer0 (local install set) and layer1 (filtered
-// lockfile packages) by raw-extracting each .deb. Also creates the proc/sys/dev
-// mount point dirs in layer0 — base-files supplies the rest of the layout.
-func (r *Rootfs) extractLayers(ctx context.Context, mountNS *container.MountNS, store *objstore.Store, installPkgs []rootfsLocalPkg, layer1Pkgs []*index.Package, paths *rootfsPaths) error {
-	l := log.From(ctx, log.Rootfs)
-
-	l.Info("extracting Layer 0 (local packages)")
-	for _, lp := range installPkgs {
-		blobPath, err := store.Blobs.Path(lp.debHash)
-		if err != nil {
-			return fmt.Errorf("local deb blob %s (%s) not in store", lp.debHash, lp.name)
-		}
-		if err := container.Run(mountNS, &container.ExecRequest{
-			Argv: []string{"dpkg-deb", "-x", blobPath, paths.layer0},
-			Env:  []string{"DEBIAN_FRONTEND=noninteractive"},
-			Cwd:  "/",
-		}); err != nil {
-			return fmt.Errorf("extract layer0 %s: %w", lp.name, err)
-		}
-	}
-
-	l.Info("extracting Layer 1 (lockfile packages)")
-	if err := extractDebsRaw(ctx, mountNS, store, layer1Pkgs, paths.layer1, log.Rootfs); err != nil {
-		return err
-	}
-
-	for _, d := range []string{"proc", "sys", "dev"} {
-		mountNS.Mkdir(paths.layer0+"/"+d, 0755)
-	}
-	return nil
-}
-
 // runDpkg mounts the build overlay (layer0 + layer1 lower, layer2 upper),
 // bind-mounts local .debs into /pkgs, runs `dpkg --unpack` and
 // `dpkg --configure --pending` inside the resulting container, then unmounts
 // the overlay so packFinal can re-mount layer0 + layer2 read-only.
-func (r *Rootfs) runDpkg(ctx context.Context, mountNS *container.MountNS, store *objstore.Store, installPkgs []rootfsLocalPkg, inputs map[string]objstore.Hash, paths *rootfsPaths, stubPath string) error {
-	l := log.From(ctx, log.Rootfs)
+func (r *Rootfs) runDpkg(ctx context.Context, asm *overlayAssembly, store *objstore.Store, installPkgs []rootfsLocalPkg, inputs map[string]objstore.Hash, stubPath string) error {
+	mountNS := asm.mountNS
+	paths := asm.paths
 
-	overlayOpts := fmt.Sprintf("lowerdir=%s:%s,upperdir=%s,workdir=%s,userxattr", paths.layer0, paths.layer1, paths.layer2, paths.layer2work)
-	if err := mountNS.Mount("overlay", paths.merged, "overlay", 0, overlayOpts); err != nil {
-		return fmt.Errorf("mount overlay: %w", err)
+	if err := asm.mountBuild(ctx); err != nil {
+		return err
 	}
-	l.Debug("overlay mounted at %s", paths.merged)
 
-	pkgMounts, err := r.setupRootfsRepo(mountNS, store, installPkgs, inputs, paths.merged)
-	if err != nil {
+	if _, err := asm.stageDebs(store, installPkgs, inputs); err != nil {
 		return fmt.Errorf("setup rootfs repo: %w", err)
 	}
 
-	cont, err := container.NewContainer(container.ContainerConfig{
-		Ctx:      ctx,
-		Parent:   mountNS,
-		StubPath: stubPath,
-		Rootfs:   paths.merged,
-	})
+	cont, err := asm.newContainer(ctx, stubPath)
 	if err != nil {
-		return fmt.Errorf("create container: %w", err)
+		return err
 	}
 
 	epoch, err := r.sourceDateEpoch()
@@ -467,17 +402,10 @@ func (r *Rootfs) runDpkg(ctx context.Context, mountNS *container.MountNS, store 
 		fmt.Sprintf("SOURCE_DATE_EPOCH=%d", epoch),
 	}
 
-	l.Info("dpkg --unpack --force-depends (%d local packages)", len(installPkgs))
-	if err := execIn(ctx, cont, rootEnv, nil, "/", "sh", "-c",
+	if err := dpkgInstall(ctx, cont, rootEnv, len(installPkgs), "sh", "-c",
 		"dpkg --unpack --force-depends /pkgs/*.deb"); err != nil {
 		cont.Close()
-		return fmt.Errorf("dpkg --unpack: %w", err)
-	}
-
-	l.Info("dpkg --configure --pending")
-	if err := execIn(ctx, cont, rootEnv, nil, "/", "dpkg", "--configure", "--pending"); err != nil {
-		cont.Close()
-		return fmt.Errorf("dpkg --configure --pending: %w", err)
+		return err
 	}
 
 	if err := r.runConfScripts(ctx, cont, mountNS, rootEnv, paths); err != nil {
@@ -487,28 +415,11 @@ func (r *Rootfs) runDpkg(ctx context.Context, mountNS *container.MountNS, store 
 
 	cont.Close()
 
-	// dpkg's own install logs record wall-clock timestamps; drop them, as
-	// mmdebstrap does.
-	for _, p := range installerLogs {
-		if err := removeIfExists(mountNS, paths.merged+p); err != nil {
-			return err
-		}
+	if err := asm.removeInstallerLogs(); err != nil {
+		return err
 	}
-
-	// Tear down the /pkgs staging area before the overlay is unmounted so its
-	// removal is recorded in the writable upper layer and it does not appear in
-	// the packed rootfs: unmount each per-deb bind, unlink its target, then
-	// remove the now-empty directory.
-	for _, p := range pkgMounts {
-		if err := mountNS.Umount(p, syscall.MNT_DETACH); err != nil {
-			return fmt.Errorf("unmount staged deb %s: %w", p, err)
-		}
-		if err := mountNS.Unlink(p); err != nil {
-			return fmt.Errorf("remove staged deb %s: %w", p, err)
-		}
-	}
-	if err := mountNS.Rmdir(paths.merged + "/pkgs"); err != nil {
-		return fmt.Errorf("remove /pkgs staging dir: %w", err)
+	if err := asm.teardownDebs(); err != nil {
+		return err
 	}
 
 	// Tear down the conf.d staging area the same way, before the overlay is
@@ -522,10 +433,7 @@ func (r *Rootfs) runDpkg(ctx context.Context, mountNS *container.MountNS, store 
 		return fmt.Errorf("remove conf.d staging dir: %w", err)
 	}
 
-	if err := mountNS.Umount(paths.merged, syscall.MNT_DETACH); err != nil {
-		return fmt.Errorf("umount overlay: %w", err)
-	}
-	return nil
+	return asm.unmountBuild()
 }
 
 // installerLogs are written by the rootfs install step itself and carry
@@ -536,9 +444,15 @@ var installerLogs = []string{"/var/log/dpkg.log", "/var/log/alternatives.log"}
 // built source packages, exported as SOURCE_DATE_EPOCH while installing so
 // tools that stamp the current date (sysusers, useradd) stay deterministic.
 func (r *Rootfs) sourceDateEpoch() (int64, error) {
+	return newestChangelogEpoch(r.allBinaryDeps())
+}
+
+// newestChangelogEpoch is the newest top changelog date over the source builds
+// of the given binaries.
+func newestChangelogEpoch(bins []*debianBinaryPkg) (int64, error) {
 	var newest int64
 	seen := make(map[*DebianPkgBuild]bool)
-	for _, bp := range r.allBinaryDeps() {
+	for _, bp := range bins {
 		if seen[bp.sourceBuild] {
 			continue
 		}
@@ -688,17 +602,17 @@ func removeDirContents(mountNS *container.MountNS, dir string) error {
 
 // packFinal mounts the final read-only overlay (layer2 on top of layer0) and
 // packs it as a deterministic tar.gz blob in the object store.
-func (r *Rootfs) packFinal(ctx context.Context, mountNS *container.MountNS, store *objstore.Store, paths *rootfsPaths) ([]artifact.Output, error) {
+func (r *Rootfs) packFinal(ctx context.Context, asm *overlayAssembly, store *objstore.Store) ([]artifact.Output, error) {
 	l := log.From(ctx, log.Rootfs)
 
-	finalOpts := fmt.Sprintf("lowerdir=%s:%s", paths.layer2, paths.layer0)
-	if err := mountNS.Mount("overlay", paths.final, "overlay", 0, finalOpts); err != nil {
-		return nil, fmt.Errorf("mount final overlay: %w", err)
+	final, err := asm.mountFinal(ctx)
+	if err != nil {
+		return nil, err
 	}
-	l.Debug("final overlay (layer0 + layer2) mounted at %s", paths.final)
 
 	l.Info("packing as tar.gz")
-	tarHash, err := packRootfsTarFromMountNS(ctx, mountNS, paths.final, store)
+	tarHash, err := packFromMountNS(ctx, asm.mountNS, store, []string{"tar", "-czf", "-", "--mtime=@0", "--sort=name",
+		"--numeric-owner", "-C", final, "."})
 	if err != nil {
 		return nil, fmt.Errorf("pack rootfs tar: %w", err)
 	}
@@ -708,15 +622,13 @@ func (r *Rootfs) packFinal(ctx context.Context, mountNS *container.MountNS, stor
 	}, nil
 }
 
-// setupRootfsRepo bind-mounts each locally-built .deb into rootfs/pkgs/ at its
-// canonical <name>_<ver>_<arch>.deb path so the in-container `dpkg --unpack
-// /pkgs/*.deb` step has every package available. No apt repo metadata is
-// written — installation is dpkg-only. It returns the target paths it mounted
-// so the staging area can be torn down before the image is packed.
-func (r *Rootfs) setupRootfsRepo(mountNS *container.MountNS, store *objstore.Store, localPkgs []rootfsLocalPkg, inputs map[string]objstore.Hash, rootfs string) ([]string, error) {
-	if err := mountNS.Mkdir(rootfs+"/pkgs", 0755); err != nil {
-		return nil, fmt.Errorf("mkdir /pkgs: %w", err)
-	}
+// bindRootfsDebs bind-mounts each locally-built .deb into rootfs/pkgs/ (which
+// must exist) at its canonical <name>_<ver>_<arch>.deb path so an
+// in-container `dpkg --unpack` step has every package available. No apt repo
+// metadata is written — installation is dpkg-only. It returns the target paths
+// it mounted, in input order, so the staging area can be torn down before the
+// image is packed.
+func bindRootfsDebs(mountNS *container.MountNS, store *objstore.Store, localPkgs []rootfsLocalPkg, inputs map[string]objstore.Hash, rootfs string) ([]string, error) {
 
 	var mounted []string
 	for _, lp := range localPkgs {
@@ -760,56 +672,4 @@ func (r *Rootfs) setupRootfsRepo(mountNS *container.MountNS, store *objstore.Sto
 	}
 
 	return mounted, nil
-}
-
-// packRootfsTarFromMountNS packs the rootfs directory (inside the MountNS) as
-// a tar.gz and stores it in the object store.
-func packRootfsTarFromMountNS(ctx context.Context, mountNS *container.MountNS, rootfsPath string, store *objstore.Store) (objstore.Hash, error) {
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		return objstore.Hash{}, fmt.Errorf("create pipe: %w", err)
-	}
-
-	devNull, err := os.Open("/dev/null")
-	if err != nil {
-		pr.Close()
-		pw.Close()
-		return objstore.Hash{}, fmt.Errorf("open /dev/null: %w", err)
-	}
-	defer devNull.Close()
-
-	_, stderrFD, closeFn := log.NewExecWriters(ctx, log.Rootfs)
-
-	pid, err := mountNS.Exec(&container.ExecRequest{
-		Argv: []string{"tar", "-czf", "-", "--mtime=@0", "--sort=name",
-			"--numeric-owner", "-C", rootfsPath, "."},
-		Cwd: "/",
-		FDs: []*os.File{devNull, pw, stderrFD},
-	})
-	pw.Close()
-	stderrFD.Close()
-	if err != nil {
-		closeFn()
-		pr.Close()
-		return objstore.Hash{}, fmt.Errorf("exec tar: %w", err)
-	}
-
-	hash, err := store.Blobs.Store(pr)
-	pr.Close()
-	if err != nil {
-		mountNS.Wait(pid)
-		closeFn()
-		return objstore.Hash{}, fmt.Errorf("store tar blob: %w", err)
-	}
-
-	exitCode, err := mountNS.Wait(pid)
-	closeFn()
-	if err != nil {
-		return objstore.Hash{}, fmt.Errorf("wait tar: %w", err)
-	}
-	if exitCode != 0 {
-		return objstore.Hash{}, fmt.Errorf("tar exited with code %d", exitCode)
-	}
-
-	return hash, nil
 }

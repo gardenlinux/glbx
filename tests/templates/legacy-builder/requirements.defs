@@ -1,0 +1,2 @@
+requirements["uefi"]=false
+requirements["secureboot"]=false

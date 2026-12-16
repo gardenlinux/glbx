@@ -54,7 +54,9 @@ func (s *Server) Serve() error {
 		buf := make([]byte, MaxMessageSize)
 		oob := make([]byte, unix.CmsgSpace(253*4))
 
-		n, oobn, _, _, err := unix.Recvmsg(connFd, buf, oob, 0)
+		// MSG_CMSG_CLOEXEC: received fds reach children only through os/exec
+		// (which dups them), never by inheritance.
+		n, oobn, _, _, err := unix.Recvmsg(connFd, buf, oob, unix.MSG_CMSG_CLOEXEC)
 		if err != nil {
 			return fmt.Errorf("ipc server: recvmsg: %w", err)
 		}

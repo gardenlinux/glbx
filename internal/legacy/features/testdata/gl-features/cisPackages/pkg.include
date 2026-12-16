@@ -1,0 +1,6 @@
+git
+libpam-pwquality
+libpam-modules-bin
+logrotate
+tcpd
+cis-hardening

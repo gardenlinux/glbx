@@ -1,0 +1,5 @@
+# GL-TESTCOV-azure-service-chrony-enable
+chrony
+python3-cffi-backend
+python3-passlib
+azure-vm-utils

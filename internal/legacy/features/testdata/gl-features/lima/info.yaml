@@ -1,0 +1,10 @@
+description: "image suitable for using with [lima](https://lima-vm.io)"
+type: platform
+features:
+  include:
+    - cloud
+    - cloudInit
+  exclude:
+    - sap
+    - firewall
+    - _selinux

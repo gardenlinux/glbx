@@ -258,7 +258,7 @@ func (s *DebianPkgBuild) setupBuildEnv(ctx context.Context, store *objstore.Stor
 	// Bind the signing sockets in the parent mount namespace (so the host-side
 	// socket paths are still visible as mount sources) and at a path the
 	// container does not later overmount.
-	if err := s.bindSigningMounts(mountNS.RemoteExecEnv, rootfsPath); err != nil {
+	if err := s.signing.Bind(mountNS.RemoteExecEnv, rootfsPath); err != nil {
 		stack.Close()
 		return nil, nil, fmt.Errorf("bind signing mounts: %w", err)
 	}
@@ -392,7 +392,7 @@ func (s *DebianPkgBuild) runBuildInContainer(ctx context.Context, cont *containe
 	execIn(ctx, cont, rootEnv, nil, "/", "chown", "-R", "1000:1000", "/src")
 
 	srcPath := "/src/" + s.Name
-	buildCfg, err := buildcfg.LoadBuildYML(s.PkgDir)
+	buildCfg, err := buildcfg.LoadBuildYMLForArch(s.PkgDir, s.Arch)
 	if err != nil {
 		return fmt.Errorf("load build.yml: %w", err)
 	}
@@ -409,7 +409,7 @@ func (s *DebianPkgBuild) runBuildInContainer(ctx context.Context, cont *containe
 		buildEnv = append(buildEnv, "DEB_BUILD_OPTIONS="+strings.Join(buildCfg.BuildOptions, " "))
 	}
 	buildEnv = append(buildEnv, buildCfg.ExtraBuildEnv...)
-	buildEnv = append(buildEnv, signingEnv(s.signingMnts)...)
+	buildEnv = append(buildEnv, s.signing.Env()...)
 
 	buildCreds := &container.Credentials{UID: 1000, GID: 1000}
 

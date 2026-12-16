@@ -10,7 +10,7 @@ action that assembles a chroot, drives dpkg, and harvests blobs back into the
 store.
 
 This is the largest package in the tree (~4000 lines). It is dense because the
-work is dense: six artifact kinds, a chroot-assembly pipeline shared between
+work is dense: seven artifact kinds, a chroot-assembly pipeline shared between
 three of them, an overlay-based rootfs model, an out-of-container signing
 service, and the registries that wire references between all of it. This chapter
 is the field guide for working on that code. It assumes the engine's
@@ -75,7 +75,7 @@ Every fold begins with two parts in this order:
    hex values live in the respective source files; you do not need them to reason
    about the code, only to know they exist and are distinct.
 
-## The six artifact kinds
+## The artifact kinds
 
 | Kind | Type | `Key()` format | File |
 |---|---|---|---|
@@ -84,11 +84,22 @@ Every fold begins with two parts in this order:
 | Rootfs | `Rootfs` | `rootfs:<label>:<arch>` | `rootfs.go` |
 | Image | `Image` | `image:<name>:<arch>` | `image.go` |
 | Tooling build | `ToolingPkgBuild` | `tooling-pkg-build:<name>:<arch>` | `tooling.go` |
+| Legacy-builder rootfs | `LegacyRootfs` | `legacy-builder-rootfs:<cname>:<arch>` | `legacy_rootfs.go` |
+| Legacy-builder disk | `LegacyDisk` | `legacy-builder-disk:<cname>:<arch>` | `legacy_disk.go` |
 
 The first two are the shipped-package world: a source compile and the
 per-binary validation that re-emits its outputs. The rootfs and image are the
 assembly tiers stacked on top. The tooling build is a parallel, structurally
-isolated world for image-assembly tools.
+isolated world for image-assembly tools. The two legacy-builder kinds build
+Garden Linux builder features and exist only when the config repo has a
+`legacy-builder/` directory; their own chapter is
+[Legacy-builder compat mode](./legacy-builder.md).
+
+The overlay mechanics of the rootfs (workspace, layers, `/pkgs` staging, dpkg
+passes, teardown, final overlay) are `overlayAssembly` (`overlay.go`), shared
+with the legacy-builder rootfs; the image's assembly container
+(`populateAssemblyRoot`, `startAssemblyContainer`) is shared with the
+legacy-builder disk.
 
 ---
 
@@ -205,6 +216,9 @@ too, so they are classified the same way.)
 4. the source build's `Identity().String()`
 5. for each `extraDep`, its `Identity().String()`
 6. for each sibling `include`, the string `"include:" + sib.Key()`
+7. for each cross-source binary reachable only through the sibling `include`s
+   (`includeExtraDeps()`, transitively through further siblings, minus the
+   direct `extraDep`s), the string `"include-dep:" + dep.Identity().String()`
 
 Siblings fold their **`Key()`**, not their `Identity()` — deliberately, to avoid
 the mutual recursion two cross-referencing siblings would otherwise cause
@@ -212,6 +226,15 @@ the mutual recursion two cross-referencing siblings would otherwise cause
 would contribute is already captured through the shared source build's identity
 (step 4), so folding the key is sufficient to distinguish the edge without
 re-hashing content.
+
+What the shared source build does *not* capture is a sibling's own cross-source
+dependencies. The install check loads them (the closure walks `includes` as well
+as `extraDeps`), so `Depends()` already orders the binary after them, and step 7
+folds them like every other Depends edge: `Identity()` follows exactly the
+`Depends()` edges, which the engine's cycle check keeps acyclic, so the
+recursion terminates. A binary with no such dependency hashes as without step 7.
+A recursion guard turns a (malformed) cycle into an error instead of unbounded
+recursion.
 
 ### The build action: locality check + install check
 
@@ -604,10 +627,12 @@ protobuf wire protocol, the PKCS#11 forwarding module, and the deterministic
 signing all have their own chapter — [Out-of-container signing](./signing.md).
 What belongs here is only how a build *wires* it:
 
-- `setupSigning` (`signing.go`) runs on the host before the container is built,
+- `startSigning` (`signing.go`) runs on the host before the container is built,
   launching one signing service per key in `build.yml`'s `signing` block and
-  recording where each socket will be bound.
-- `bindSigningMounts` binds each host socket into the container at
+  returning a `signingSession` that records where each socket will be bound
+  (`DebianPkgBuild.setupSigning` wraps it; the legacy-builder disk uses it
+  directly).
+- `signingSession.Bind` binds each host socket into the container at
   `/glbx/signing-service/<key_name>` — outside the directories the container later
   overmounts — and the build's `GLBX_SIGN_SOCKET` env var names it for the
   in-container PKCS#11 forwarding module.

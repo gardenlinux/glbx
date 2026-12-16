@@ -48,6 +48,8 @@ func main() {
 		err = cmdExecChroot(args)
 	case "ci-interface":
 		err = cmdCIInterface(args)
+	case "legacy":
+		err = cmdLegacy(args)
 	case "help", "--help", "-h":
 		usage()
 		return
@@ -67,5 +69,5 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: glbx <command> [arguments]")
-	fmt.Fprintln(os.Stderr, "commands: import, get-pkg-metadata, check-updates, lockfile, resolve-conflicts, build, graph, cache, restore-cache, publish, sbom, resolve, status, exec-chroot, ci-interface")
+	fmt.Fprintln(os.Stderr, "commands: import, get-pkg-metadata, check-updates, lockfile, resolve-conflicts, build, graph, cache, restore-cache, publish, sbom, resolve, status, exec-chroot, ci-interface, legacy")
 }

@@ -176,7 +176,7 @@ if [ -d "$TEMPLATES_DIR/images.d" ] || [ -f "$TEMPLATES_DIR/images.yml" ]; then
 		done
 	fi
 
-	# Import any tooling packages (none yet). Each is imported into the same
+	# Import any tooling packages. Each is imported into the same
 	# $CONF_DIR; the tooling-debian namespace routes it to images.d/tooling/.
 	if [ -d "$TEMPLATES_DIR/images.d/tooling" ]; then
 		for tdir in "$TEMPLATES_DIR/images.d/tooling"/*/; do
@@ -190,6 +190,19 @@ if [ -d "$TEMPLATES_DIR/images.d" ] || [ -f "$TEMPLATES_DIR/images.yml" ]; then
 					|| { echo "FAIL: import tooling $tpkg"; exit 1; }
 			fi
 			cp "$tdir/build.yml" "$CONF_DIR/images.d/tooling/$tpkg/build.yml"
+			# debian-patches/*.patch are added to the source's quilt series
+			# (in name order), once.
+			if [ -d "$tdir/debian-patches" ]; then
+				series="$CONF_DIR/images.d/tooling/$tpkg/src/debian/patches/series"
+				mkdir -p "$(dirname "$series")"
+				for p in "$tdir/debian-patches"/*.patch; do
+					name="$(basename "$p")"
+					grep -qxF "$name" "$series" 2>/dev/null && continue
+					echo "tooling $tpkg: adding quilt patch $name"
+					cp "$p" "$(dirname "$series")/$name"
+					echo "$name" >> "$series"
+				done
+			fi
 			if [ ! -f "$CONF_DIR/images.d/tooling/$tpkg/build-deps.yml" ]; then
 				echo "Generating tooling lockfile for $tpkg..."
 				"$GLBX" lockfile "${CACHE_ARGS[@]}" --params "cookie=$COOKIE" --stub "$STUB" --output "$CONF_DIR" "tooling-pkg:$tpkg" \
@@ -214,6 +227,25 @@ if [ -d "$TEMPLATES_DIR/images.d" ] || [ -f "$TEMPLATES_DIR/images.yml" ]; then
 			|| { echo "FAIL: lockfile image-type $tname"; exit 1; }
 	done
 	git_commit "configure image types" images.yml images.d
+fi
+
+echo "=== Legacy-builder compat tree ==="
+if [ -d "$TEMPLATES_DIR/legacy-builder" ]; then
+	if [ -d "$CONF_DIR/legacy-builder" ]; then
+		echo "legacy-builder: tree exists"
+	else
+		cp -a "$TEMPLATES_DIR/legacy-builder" "$CONF_DIR/legacy-builder"
+	fi
+	for phase in configure image; do
+		if [ -f "$CONF_DIR/legacy-builder/tooling/$phase/tooling-deps.yml" ]; then
+			echo "legacy-builder $phase: lockfile exists"
+			continue
+		fi
+		echo "Generating legacy-builder $phase tooling lockfile..."
+		"$GLBX" lockfile "${CACHE_ARGS[@]}" --params "cookie=$COOKIE" --stub "$STUB" --output "$CONF_DIR" "legacy-builder:$phase" \
+			|| { echo "FAIL: lockfile legacy-builder:$phase"; exit 1; }
+	done
+	git_commit "configure legacy-builder compat tree" legacy-builder
 fi
 
 echo "=== Staging prepared: $CONF_DIR ==="

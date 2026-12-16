@@ -13,9 +13,10 @@ command name, `os.Args[2:]` as its arguments, and switches on the name to a
 `cmdXxx(args []string) error` function. The known names are, exactly:
 
 ```
-import  get-pkg-metadata  check-updates  lockfile  resolve-conflicts
+import  get-pkg-metadata  check-updates  lockfile     resolve-conflicts
 build   graph             cache          restore-cache
 publish resolve           status         exec-chroot  sbom
+ci-interface              legacy
 ```
 
 `help`/`--help`/`-h` print usage; an unknown command logs an error and exits `2`.
@@ -181,6 +182,8 @@ namespace (`provider.LookupLockGenerator` + `provider.ParseTarget`). The target 
 | `image-type:<name>` | an image type's assembly-tooling lock (→ `tooling-deps.yml`) |
 | `debian:<name>` | the plain Debian lock, directly |
 | `debian-kernel:<name>` | the kernel lock, directly |
+| `legacy-builder:configure` | the legacy-builder configure tooling (→ `legacy-builder/tooling/configure/tooling-deps.yml`) |
+| `legacy-builder:image` | the legacy-builder image tooling (→ `legacy-builder/tooling/image/tooling-deps.yml`) |
 
 `--params`/`--params-help <ns>` as for `import`. `--output <dir>` is the
 working-tree root (default `.`). `--stub` supplies the `exec_env_stub` path, which
@@ -230,6 +233,19 @@ Scoping and query flags (mutually independent modes, mostly short-circuiting):
 ```console
 $ glbx build --target rootfs:base:amd64 --no-recurse --stream
 ```
+
+**Legacy-builder keys.** `legacy-builder-rootfs:<cname>:<arch>` and
+`legacy-builder-disk:<cname>:<arch>` (see
+[legacy-builder compat mode](./legacy-builder.md)) are valid for any cname the
+feature tree resolves, so the graph cannot enumerate them: every key a command is
+given (`--target`, `--print-id`, `--invalidate`, `--list-outputs`,
+`--output-path`, `--view-logs <K>`, and the keys of `graph --inputs`, `sbom`,
+`publish --target`, `--check-reproducible --target`) is passed to graph
+construction as `GraphConfig.ExtraKeys`, which instantiates the legacy nodes it
+names (`util.go` `flagKeys`). A non-canonical cname is mapped to its canonical
+node; `canonicalizeKeys` prints `using canonical key <K>` to stderr and the
+command continues with that key. Without `--target`, a build also covers the
+`legacy-builder/flavors.yml` disks of the build arch.
 
 **Reproducibility — `--check-reproducible`** (dispatched before flag parsing in
 `cmdBuild`, implemented in `reproducible.go`). This is a *flag*, not a top-level
@@ -345,6 +361,29 @@ Reads only the local store.
 $ glbx resolve ?essential bash
 ```
 
+### `legacy` — `legacy.go`
+
+```console
+$ glbx legacy resolve [--arch A] [--conf-dir D] <cname>
+```
+
+The legacy-builder equivalent of the builder's `parse_features`: prints the
+resolution (canonical cname, feature execution order, per-type lists), the mapped
+bootstrap and package sets (each GL name with its local `src:bin` and whether it
+was an alias, an exact name or a `Provides`), the skipped names with reasons, the
+image plan, and both phases' staged file lists with their hashes. Graph-time only:
+nothing is built and no cache is touched.
+
+### `ci-interface` — `ci_interface.go`
+
+Prints the version of the machine-readable command surface an external
+coordinator (glbx-ci) drives — `graph --format=json [--check-built]`,
+`graph --inputs`, `build --target K --no-recurse --result`,
+`build --check-reproducible --target K --report`, `publish --target`,
+`publish --manifest`, `publish --blob`, `cache blobs list` — as JSON, so the
+coordinator can refuse an incompatible glbx before scheduling anything. The
+version is bumped on any incompatible change to those flags or their JSON.
+
 ### `status` — `commands.go`
 
 A one-shot diagnostic: opens the default store and prints the cache root and the
@@ -358,7 +397,8 @@ $ glbx exec-chroot <rootfs-hash> /bin/bash
 
 Unpacks a stored rootfs and runs a command inside the full sandbox stack — the
 interactive way to inspect a built rootfs. Given a rootfs identity hash, it looks
-the hash up in the map, reads the manifest to find the `rootfs.tar.gz` blob,
+the hash up in the map, reads the manifest to find the `rootfs.tar.gz` blob (for a
+legacy-builder rootfs, its `<base>.tar.gz`),
 stands up a `container.Stack`, mounts a tmpfs inside its mount namespace, extracts
 the rootfs onto it, then creates a container over the extracted tree and execs the
 command, exiting with the command's exit code. `--cache` defaults to `$GLBX_CACHE`

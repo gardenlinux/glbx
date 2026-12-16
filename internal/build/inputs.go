@@ -30,8 +30,9 @@ import (
 //     build chroot's local index and the install check perform);
 //   - the pinned external inputs the node's kind reads: sources.yml archives
 //     and arch-matching build-deps.yml files for source/tooling builds, the
-//     rootfs-deps.yml lock for a rootfs, and the type's tooling-deps.yml lock
-//     for an image.
+//     rootfs-deps.yml lock for a rootfs, the type's tooling-deps.yml lock
+//     for an image, and the legacy-builder tooling/configure resp.
+//     tooling/image lock for a legacy-builder rootfs resp. disk.
 //
 // Stored build logs of cached dependencies are not build inputs and are not
 // part of the set. Every dependency must already be built: an unresolvable
@@ -174,6 +175,10 @@ func (gr *GraphResult) InputBlobs(store *objstore.Store, key string) ([]objstore
 		addLockPins(filepath.Join(t.baseDir, "rootfs-deps.yml"), t.Arch, add, &pinErr)
 	case *Image:
 		addLockPins(t.assemblyToolingPath(), t.Arch, add, &pinErr)
+	case *LegacyRootfs:
+		addLockPins(t.configureLock(), t.set.arch, add, &pinErr)
+	case *LegacyDisk:
+		addLockPins(t.imageLock(), t.set.arch, add, &pinErr)
 	}
 	if pinErr != nil {
 		return nil, pinErr

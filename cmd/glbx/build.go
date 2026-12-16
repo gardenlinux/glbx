@@ -69,16 +69,19 @@ func cmdBuild(args []string) error {
 
 	ctx, l := rootContext(log.Engine)
 
+	keyFlags := []*string{printID, invalidate, listOutputs, outputPath, target}
 	graphResult, err := build.BuildGraph(build.GraphConfig{
 		ConfDir:    confRoot,
 		Arch:       *arch,
 		Store:      store,
 		StubPath:   *stubPath,
 		ScratchDir: scratchDir(storeDir),
+		ExtraKeys:  flagKeys(keyFlags...),
 	})
 	if err != nil {
 		return fmt.Errorf("build graph: %w", err)
 	}
+	canonicalizeKeys(graphResult, keyFlags...)
 
 	if *printID != "" {
 		a := graphResult.Graph.Find(*printID)
@@ -304,10 +307,12 @@ func viewTreeLogs(store *objstore.Store, confDir, arch, stubPath, target string)
 		Store:      store,
 		StubPath:   stubPath,
 		ScratchDir: scratchDir(""),
+		ExtraKeys:  flagKeys(&target),
 	})
 	if err != nil {
 		return fmt.Errorf("build graph: %w", err)
 	}
+	canonicalizeKeys(graphResult, &target)
 	graph := graphResult.Graph
 
 	if target != "" {

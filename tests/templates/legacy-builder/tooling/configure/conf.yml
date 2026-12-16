@@ -1,0 +1,4 @@
+# Present while the bootstrap installs and the feature scripts run (exec.post
+# needs mount); discarded from the result.
+debian_tooling:
+  - mount

@@ -1,0 +1,9 @@
+dosfstools
+dmidecode
+efibootmgr
+efitools
+# GL-TESTCOV-lima-service-sshd-enable
+openssh-server
+qemu-guest-agent
+sshfs
+python3-cffi-backend

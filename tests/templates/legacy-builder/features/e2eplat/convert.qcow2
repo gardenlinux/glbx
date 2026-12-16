@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# The qemu-img options come from a file only builder.requires stages.
+opts="$(cat /builder/features/e2eplat/qcow2.opts)"
+qemu-img convert -f raw -O qcow2 -o "$opts" "$1" "$2"

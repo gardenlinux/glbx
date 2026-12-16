@@ -126,6 +126,10 @@ type GraphConfig struct {
 	// ScratchDir is the on-disk directory under which source builds allocate
 	// their scratch space. Empty means objstore.DefaultRoot()/tmp.
 	ScratchDir string
+	// ExtraKeys are node keys named on the command line. Legacy-builder keys
+	// among them (any cname the builder accepts) get nodes in addition to the
+	// flavors.yml set; other keys are ignored here.
+	ExtraKeys []string
 }
 
 // GraphResult holds the constructed artifact graph and its top-level nodes.
@@ -133,6 +137,12 @@ type GraphResult struct {
 	Graph  *artifact.Graph
 	Rootfs []*Rootfs
 	Images []*Image
+	// Legacy holds the legacy-builder nodes created for flavors.yml and
+	// ExtraKeys (nil without legacy-builder/).
+	Legacy *LegacySet
+	// Canonical maps each ExtraKeys legacy key to its canonical key, when
+	// the two differ.
+	Canonical map[string]string
 }
 
 // BuildGraph constructs the full artifact graph. It creates a PackageSet and a
@@ -197,15 +207,55 @@ func BuildGraph(cfg GraphConfig) (*GraphResult, error) {
 		roots = append(roots, im)
 	}
 
+	ls, err := NewLegacySet(cfg, ps, ts)
+	if err != nil {
+		return nil, err
+	}
+	canonical := make(map[string]string)
+	if ls != nil {
+		keys, err := ls.FlavorKeys()
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range keys {
+			node, _, err := ls.Node(key)
+			if err != nil {
+				return nil, fmt.Errorf("legacy-builder/flavors.yml: %w", err)
+			}
+			roots = append(roots, node)
+		}
+	}
+	for _, key := range cfg.ExtraKeys {
+		if !IsLegacyKey(key) {
+			continue
+		}
+		if ls == nil {
+			return nil, fmt.Errorf("%s: no %s/ directory in %s", key, buildcfg.LegacyDir, cfg.ConfDir)
+		}
+		node, canon, err := ls.Node(key)
+		if err != nil {
+			return nil, err
+		}
+		if node == nil {
+			continue // another architecture
+		}
+		if canon != key {
+			canonical[key] = canon
+		}
+		roots = append(roots, node)
+	}
+
 	graph, err := artifact.Discover(roots)
 	if err != nil {
 		return nil, fmt.Errorf("discover graph: %w", err)
 	}
 
 	return &GraphResult{
-		Graph:  graph,
-		Rootfs: rootfsList,
-		Images: images,
+		Graph:     graph,
+		Rootfs:    rootfsList,
+		Images:    images,
+		Legacy:    ls,
+		Canonical: canonical,
 	}, nil
 }
 

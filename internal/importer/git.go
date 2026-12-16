@@ -241,12 +241,14 @@ func validateImportCommit(root, commit, subDir, pkg string) error {
 		return fmt.Errorf("missing %q marker", importMetaEnd)
 	}
 
-	out, err := exec.Command("git", "-C", root, "ls-tree", "-r", "--name-only", commit).Output()
+	out, err := exec.Command("git", "-C", root, "ls-tree", "-r", "-z", "--name-only", commit).Output()
 	if err != nil {
 		return fmt.Errorf("listing tree: %w", err)
 	}
 	prefix := path.Join(subDir, pkg) + "/"
-	for _, p := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+	// -z: NUL-separated, unquoted names (without it git C-quotes any path with
+	// a backslash, quote or control character, which then fails the prefix test).
+	for _, p := range strings.Split(string(out), "\x00") {
 		if p == "" {
 			continue
 		}

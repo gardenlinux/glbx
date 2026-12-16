@@ -1,0 +1,41 @@
+adduser
+bsdextrautils
+ca-certificates
+dnsutils
+iproute2
+iptables
+iputils-ping
+kexec-tools
+less
+libnss-resolve
+libnss-systemd
+libpam-passwdqc
+libpam-systemd
+lsb-release
+net-tools
+netbase
+nvme-cli
+polkitd
+procps
+quota
+sosreport
+sudo
+# GL-TESTCOV-server-service-sysstat-enable
+sysstat
+systemd
+systemd-boot
+systemd-boot-efi
+# GL-TESTCOV-server-service-systemd-coredump-enable
+systemd-coredump
+# GL-TESTCOV-server-service-cron-update-enable
+systemd-cron
+# GL-TESTCOV-server-service-systemd-repart-socket-enable
+systemd-repart
+## GL-TESTCOV-server-service-systemd-resolved-enable
+systemd-resolved
+# GL-TESTCOV-server-service-systemd-timesyncd-enable
+systemd-timesyncd
+tcpdump
+traceroute
+vim-tiny
+wget

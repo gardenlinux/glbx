@@ -307,15 +307,17 @@ silently emulated.
   the container), and `cert_file` (`CertFile`, the matching X.509 cert, folded
   into the build identity and served over the signing socket).
 
-Hand-authored list entries — `build_depends`, `runtime_depends` and
-`lockfile_deps` values, the `rootfs-<label>.yml` package lists, and an image
+Hand-authored list entries — `build_profiles`, `build_options`,
+`build_depends`, `runtime_depends` and `lockfile_deps` values, the `rootfs-<label>.yml` package lists, and an image
 type's `debian_tooling`/`local_tooling` — may end in a Debian-style architecture
 qualifier (`[amd64]`, `[amd64 arm64]`, `[!arm64]`). `buildcfg.ArchRef(spec, arch)`
 parses one entry and reports whether it applies; `buildcfg.FilterArch` applies it
 to a list. The loaders resolve qualifiers before anything else sees the lists:
 `BuildYML.ForArch` / `LoadBuildYMLForArch`, `LoadRootfsLabel(dir, label, arch)`,
 `ImageTypeConf.ForArch`, and the per-arch `debian_tooling` roots in the tooling
-lock generator. `LoadBuildYML` and `LoadImageTypeConf` keep the raw entries but
+lock generator. The source build sets `DEB_BUILD_PROFILES`/`DEB_BUILD_OPTIONS`
+from the resolved lists, and the `pkg:` lock generator evaluates build-dependency
+profile restrictions against each architecture's resolved profiles. `LoadBuildYML` and `LoadImageTypeConf` keep the raw entries but
 syntax-check every qualifier, so a malformed one fails at load time on every
 code path. Qualifiers on `runtime_depends`/`lockfile_deps` keys are rejected:
 keys are plain binary names, and one naming a binary the target arch does not

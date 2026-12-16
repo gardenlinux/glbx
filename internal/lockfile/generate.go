@@ -85,7 +85,11 @@ func Generate(cfg Config) (*Result, error) {
 			return nil, fmt.Errorf("fetch binary index (%s): %w", arch, err)
 		}
 
-		roots := buildResolverRoots(buildDeps, idx, arch, buildYML.BuildProfiles)
+		archYML, err := buildYML.ForArch(arch)
+		if err != nil {
+			return nil, fmt.Errorf("build.yml (%s): %w", arch, err)
+		}
+		roots := buildResolverRoots(buildDeps, idx, arch, archYML.BuildProfiles)
 
 		packages, err := resolveAndFetch(cfg.Ctx, cfg.Store, l, idx, roots, arch, cfg.RepoURL)
 		if err != nil {
@@ -431,6 +435,9 @@ type ImageTypeConfig struct {
 	Cookie     string
 	TypeName   string   // images.d/<TypeName>/
 	ExtraRoots []string // debian_tooling names
+	// DepsPath overrides the lock path (default
+	// images.d/<TypeName>/tooling-deps.yml under OutputDir).
+	DepsPath string
 
 	SnapshotBase string
 }
@@ -443,6 +450,9 @@ func GenerateImageType(cfg ImageTypeConfig) (*Result, error) {
 	applyRepoDefaults(&cfg.RepoURL, &cfg.Dist, &cfg.Ctx)
 	cfg.Arches = defaultArches(cfg.Arches)
 	depsPath := filepath.Join(cfg.OutputDir, "images.d", cfg.TypeName, "tooling-deps.yml")
+	if cfg.DepsPath != "" {
+		depsPath = cfg.DepsPath
+	}
 	return generateToolingLock(toolingLockConfig{
 		Ctx:          cfg.Ctx,
 		Store:        cfg.Store,

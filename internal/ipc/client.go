@@ -70,7 +70,9 @@ func (c *Client) Call(funcID uint32, payload []byte, fds []*os.File) ([]byte, []
 	// Receive the response, with space for up to 16 FDs in ancillary data.
 	respBuf := make([]byte, MaxMessageSize)
 	respOOB := make([]byte, unix.CmsgSpace(16*4))
-	n, oobn, _, _, err := unix.Recvmsg(connFd, respBuf, respOOB, 0)
+	// MSG_CMSG_CLOEXEC: a received fd must not leak into processes forked
+	// concurrently (a leaked write fd makes exec of that file fail with ETXTBSY).
+	n, oobn, _, _, err := unix.Recvmsg(connFd, respBuf, respOOB, unix.MSG_CMSG_CLOEXEC)
 	if err != nil {
 		return nil, nil, fmt.Errorf("ipc client: recvmsg: %w", err)
 	}

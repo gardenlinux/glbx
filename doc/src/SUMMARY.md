@@ -17,6 +17,7 @@
 - [SBOMs](./concepts/sbom.md)
 - [The execution environment](./concepts/exec-env.md)
 - [Out-of-container signing](./concepts/out-of-container-signing.md)
+- [Legacy-builder compat mode](./concepts/legacy-builder.md)
 
 # Implementation
 
@@ -32,4 +33,5 @@
 - [SBOM generation](./impl/sbom.md)
 - [Out-of-container signing](./impl/signing.md)
 - [Reproducible image helpers](./impl/image-helpers.md)
+- [Legacy-builder compat mode](./impl/legacy-builder.md)
 - [Command-line interface](./impl/cli.md)

@@ -34,6 +34,9 @@ type debianBinaryPkg struct {
 	identity     objstore.Hash
 	pkgSet       binaryResolver
 	depsResolved bool
+	// hashing marks an Identity computation in progress, so a dependency
+	// cycle surfaces as an error instead of unbounded recursion.
+	hashing bool
 }
 
 func (b *debianBinaryPkg) Key() string {
@@ -67,8 +70,8 @@ func (b *debianBinaryPkg) Depends() []artifact.Artifact {
 	// against us. Example: libpam-runtime Includes libpam-modules (both from the
 	// pam source build); libpam-modules Depends glibc:libc6. Without this edge
 	// nothing orders libc6 before libpam-runtime's install check, which fails
-	// with "libc6 not in index". These are ordering edges only: Identity folds
-	// extraDeps and sibling Keys directly (not Depends()), so it is unaffected.
+	// with "libc6 not in index". Like every Depends edge they fold into
+	// Identity: the install check's verdict depends on them.
 	for _, extra := range b.includeExtraDeps() {
 		deps = append(deps, extra)
 	}
@@ -236,6 +239,11 @@ func (b *debianBinaryPkg) Identity() (objstore.Hash, error) {
 	if !b.identity.IsZero() {
 		return b.identity, nil
 	}
+	if b.hashing {
+		return objstore.Hash{}, fmt.Errorf("identity cycle through %s", b.Key())
+	}
+	b.hashing = true
+	defer func() { b.hashing = false }()
 	b.resolveExtraDeps()
 
 	parts := []string{artifact.IDSeed(), binarySeed, b.name}
@@ -258,6 +266,24 @@ func (b *debianBinaryPkg) Identity() (objstore.Hash, error) {
 	// recursion; same-source content is already captured through srcID.
 	for _, sib := range b.includes {
 		parts = append(parts, "include:"+sib.Key())
+	}
+
+	// The cross-source dependencies reachable only through sibling Includes
+	// (Depends edges, see Depends) fold last, so a binary without any hashes
+	// as before. Direct extraDeps are already folded above.
+	direct := make(map[string]bool, len(b.extraDeps))
+	for _, dep := range b.extraDeps {
+		direct[dep.Key()] = true
+	}
+	for _, dep := range b.includeExtraDeps() {
+		if direct[dep.Key()] {
+			continue
+		}
+		depID, err := dep.Identity()
+		if err != nil {
+			return objstore.Hash{}, fmt.Errorf("get include dep identity for %s: %w", dep.name, err)
+		}
+		parts = append(parts, "include-dep:"+depID.String())
 	}
 
 	hash := objstore.ConcatHash(parts...)

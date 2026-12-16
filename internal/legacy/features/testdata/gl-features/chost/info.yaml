@@ -1,0 +1,5 @@
+description: 'host for container and kubernetes workloads (containerd)'
+type: element
+features:
+  include:
+    - server
