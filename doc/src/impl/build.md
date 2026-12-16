@@ -216,6 +216,9 @@ too, so they are classified the same way.)
 4. the source build's `Identity().String()`
 5. for each `extraDep`, its `Identity().String()`
 6. for each sibling `include`, the string `"include:" + sib.Key()`
+7. for each cross-source binary reachable only through the sibling `include`s
+   (`includeExtraDeps()`, transitively through further siblings, minus the
+   direct `extraDep`s), the string `"include-dep:" + dep.Identity().String()`
 
 Siblings fold their **`Key()`**, not their `Identity()` — deliberately, to avoid
 the mutual recursion two cross-referencing siblings would otherwise cause
@@ -223,6 +226,15 @@ the mutual recursion two cross-referencing siblings would otherwise cause
 would contribute is already captured through the shared source build's identity
 (step 4), so folding the key is sufficient to distinguish the edge without
 re-hashing content.
+
+What the shared source build does *not* capture is a sibling's own cross-source
+dependencies. The install check loads them (the closure walks `includes` as well
+as `extraDeps`), so `Depends()` already orders the binary after them, and step 7
+folds them like every other Depends edge: `Identity()` follows exactly the
+`Depends()` edges, which the engine's cycle check keeps acyclic, so the
+recursion terminates. A binary with no such dependency hashes as without step 7.
+A recursion guard turns a (malformed) cycle into an error instead of unbounded
+recursion.
 
 ### The build action: locality check + install check
 
